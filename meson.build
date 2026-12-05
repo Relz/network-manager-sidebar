@@ -211,3 +211,16 @@ install_data(
   'nm-sidebar.css',
   install_dir: join_paths(get_option('datadir'), 'nm-sidebar'),
 )
+
+install_configuration = configuration_data()
+install_configuration.set('BINDIR', join_paths(get_option('prefix'), get_option('bindir')))
+
+systemd_service = configure_file(
+  input: 'data/nm-sidebar.service.in',
+  output: 'nm-sidebar.service',
+  configuration: install_configuration
+)
+install_data(
+  systemd_service,
+  install_dir: join_paths(get_option('libdir'), 'systemd', 'user'),
+)
