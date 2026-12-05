@@ -80,6 +80,12 @@ contents:
       mode: 0644
       owner: root
       group: root
+  - src: ./package-root/usr/share/applications/dev.relz.NmSidebar.desktop
+    dst: /usr/share/applications/dev.relz.NmSidebar.desktop
+    file_info:
+      mode: 0644
+      owner: root
+      group: root
 archlinux:
   packager: "Relz <relz0071@gmail.com>"
 overrides:

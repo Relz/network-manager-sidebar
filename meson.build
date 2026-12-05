@@ -216,10 +216,10 @@ install_data(
   install_dir: join_paths(get_option('datadir'), 'nm-sidebar'),
 )
 
-if (systemd_dep.found())
-  install_configuration = configuration_data()
-  install_configuration.set('BINDIR', join_paths(get_option('prefix'), get_option('bindir')))
+install_configuration = configuration_data()
+install_configuration.set('BINDIR', join_paths(get_option('prefix'), get_option('bindir')))
 
+if (systemd_dep.found())
   systemd_service = configure_file(
     input: 'data/nm-sidebar.service.in',
     output: 'nm-sidebar.service',
@@ -230,3 +230,13 @@ if (systemd_dep.found())
     install_dir: systemd_dep.get_variable(pkgconfig: 'systemduserunitdir'),
   )
 endif
+
+desktop_entry = configure_file(
+  input: 'data/dev.relz.NmSidebar.desktop.in',
+  output: 'dev.relz.NmSidebar.desktop',
+  configuration: install_configuration,
+)
+install_data(
+  desktop_entry,
+  install_dir: join_paths(get_option('datadir'), 'applications'),
+)
