@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Version=@VERSION@
+Name=NetworkManager Sidebar
+Comment=NetworkManager sidebar for Wayland desktops
+Exec=@BINDIR@/nm-sidebar --show
+Terminal=false
+Categories=Network;

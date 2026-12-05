@@ -1,0 +1,14 @@
+[Unit]
+Description=NetworkManager sidebar for Wayland desktops
+Documentation=https://github.com/Relz/network-manager-sidebar
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecCondition=/bin/sh -c '[ -n "$WAYLAND_DISPLAY" ]'
+ExecStart=@BINDIR@/nm-sidebar --background
+Restart=on-abnormal
+
+[Install]
+WantedBy=graphical-session.target

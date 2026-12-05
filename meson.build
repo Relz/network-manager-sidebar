@@ -211,3 +211,27 @@ install_data(
   'nm-sidebar.css',
   install_dir: join_paths(get_option('datadir'), 'nm-sidebar'),
 )
+
+install_configuration = configuration_data()
+install_configuration.set('BINDIR', join_paths(get_option('prefix'), get_option('bindir')))
+install_configuration.set('VERSION', meson.project_version())
+
+systemd_service = configure_file(
+  input: 'data/nm-sidebar.service.in',
+  output: 'nm-sidebar.service',
+  configuration: install_configuration
+)
+install_data(
+  systemd_service,
+  install_dir: join_paths(get_option('libdir'), 'systemd', 'user'),
+)
+
+desktop_entry = configure_file(
+  input: 'data/dev.relz.NmSidebar.desktop.in',
+  output: 'dev.relz.NmSidebar.desktop',
+  configuration: install_configuration,
+)
+install_data(
+  desktop_entry,
+  install_dir: join_paths(get_option('datadir'), 'applications'),
+)
