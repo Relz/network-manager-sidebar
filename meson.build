@@ -2,6 +2,7 @@ project(
   'nm-sidebar',
   'c',
   version: '0.1.0',
+  meson_version: '>=1.1',
   license: 'GPL-3.0-or-later',
   license_files: ['LICENSE'],
   default_options: [
@@ -9,6 +10,8 @@ project(
     'warning_level=2',
   ],
 )
+
+systemd_opt = get_option('systemd')
 
 glib_dep = dependency('glib-2.0', version: '>= 2.68')
 gio_dep = dependency('gio-2.0', version: '>= 2.68')
@@ -19,6 +22,7 @@ layer_shell_dep = dependency('gtk4-layer-shell-0')
 polkit_dep = dependency('polkit-gobject-1')
 json_dep = dependency('json-glib-1.0', version: '>= 1.6')
 threads_dep = dependency('threads')
+systemd_dep = dependency('systemd', required: systemd_opt)
 src_include = include_directories('src')
 
 source_root = meson.project_source_root()
@@ -211,3 +215,18 @@ install_data(
   'nm-sidebar.css',
   install_dir: join_paths(get_option('datadir'), 'nm-sidebar'),
 )
+
+if (systemd_dep.found())
+  install_configuration = configuration_data()
+  install_configuration.set('BINDIR', join_paths(get_option('prefix'), get_option('bindir')))
+
+  systemd_service = configure_file(
+    input: 'data/nm-sidebar.service.in',
+    output: 'nm-sidebar.service',
+    configuration: install_configuration
+  )
+  install_data(
+    systemd_service,
+    install_dir: systemd_dep.get_variable(pkgconfig: 'systemduserunitdir'),
+  )
+endif

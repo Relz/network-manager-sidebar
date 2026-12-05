@@ -38,7 +38,8 @@ jobs:
             libnm-dev \
             libpolkit-gobject-1-dev \
             libgraphene-1.0-dev \
-            libgtk4-layer-shell-dev
+            libgtk4-layer-shell-dev \
+            systemd-dev
 
       - name: Sync Meson version from tag
         env:
@@ -47,7 +48,7 @@ jobs:
 
       - name: Build and stage Meson artifacts
         run: |
-          meson setup build --prefix=/usr --libdir=lib --buildtype=release
+          meson setup build --prefix=/usr --libdir=lib --buildtype=release -Dsystemd=enabled
           meson compile -C build
           DESTDIR="${PWD}/package-root" meson install -C build
 
