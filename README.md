@@ -114,19 +114,7 @@ AmneziaWG behavior and limitations:
 
 ## Development
 
-Install Meson, Ninja, pkg-config, a C compiler, and development headers for the dependencies above. Configure once:
-
-```sh
-meson setup build --prefix=/usr --libdir=lib --buildtype=debugoptimized
-```
-
-Then build, install, and check the CLI:
-
-```sh
-meson compile -C build
-sudo meson install -C build
-nm-sidebar --help
-```
+For source builds, local checks, and pull requests, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
