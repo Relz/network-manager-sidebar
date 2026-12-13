@@ -50,7 +50,7 @@ static gboolean feedback_timeout(gpointer data) {
   NetworkSidebarConnectionPresenter *presenter = feedback->presenter;
   g_autofree char *message = g_steal_pointer(&feedback->timeout_message);
   feedback->timeout_source = 0;
-  presenter->present(message, presenter->user_data);
+  presenter->present(message, NULL, presenter->user_data);
   return G_SOURCE_REMOVE;
 }
 
@@ -67,20 +67,22 @@ void network_sidebar_connection_presenter_notify(
     feedback->action = update->action;
     feedback->name = g_strdup(update->name);
     g_hash_table_insert(presenter->by_request, (gpointer)request, feedback);
-  } else if (feedback == NULL) {
+  } else if (feedback == NULL && update->wifi_auth == NULL) {
     return;
   }
 
   g_autofree char *message = network_sidebar_connection_update_message(
-      feedback->action, feedback->name, update);
+      feedback != NULL ? feedback->action : update->action,
+      feedback != NULL ? feedback->name : update->name, update);
   if (update->event == NETWORK_SIDEBAR_CONNECTION_ACCEPTED) {
     feedback->timeout_message = network_sidebar_connection_progress_message(
         feedback->action, feedback->name, update->active);
     feedback->timeout_source = g_timeout_add_seconds(
         ACTIVATION_PROGRESS_SECONDS, feedback_timeout, feedback);
-  } else if (update->event != NETWORK_SIDEBAR_CONNECTION_ADMITTED) {
+  } else if (feedback != NULL &&
+             update->event != NETWORK_SIDEBAR_CONNECTION_ADMITTED) {
     g_hash_table_remove(presenter->by_request, request);
   }
-  if (message != NULL)
-    presenter->present(message, presenter->user_data);
+  if (message != NULL || update->wifi_auth != NULL)
+    presenter->present(message, update, presenter->user_data);
 }

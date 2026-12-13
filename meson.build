@@ -96,6 +96,7 @@ data_sources = [
   'src/data/connection_state.c',
   'src/data/labels.c',
   'src/data/vpn_profiles.c',
+  'src/data/wifi_auth.c',
   'src/data/wired.c',
 ]
 
@@ -139,6 +140,7 @@ executable(
     'src/gui/profile_import_presenter.c',
     'src/gui/profile_removal.c',
     'src/gui/styles.c',
+    'src/gui/wifi_auth_presenter.c',
   ] + core_sources + data_sources + action_sources + section_sources + amneziawg_gui_sources,
   dependencies: [glib_dep, gio_dep, gtk_dep, adw_dep, nm_dep, layer_shell_dep, polkit_dep],
   link_with: [amneziawg_controller_lib, amneziawg_messages_lib],

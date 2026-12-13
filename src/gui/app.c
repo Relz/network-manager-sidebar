@@ -12,6 +12,7 @@
 #include "gui/layer_shell.h"
 #include "gui/profile_editor_presenter.h"
 #include "gui/styles.h"
+#include "gui/wifi_auth_presenter.h"
 #include "sections/amneziawg.h"
 #include "sections/connection_info.h"
 #include "sections/helpers.h"
@@ -37,6 +38,7 @@ struct _NetworkSidebarGuiApp {
   NMClient *client;
   NetworkSidebarActions *actions;
   NetworkSidebarConnectionPresenter *connection_presenter;
+  NetworkSidebarWifiAuthPresenter *wifi_auth_presenter;
   NetworkSidebarProfileEditorPresenter *profile_editor_presenter;
   NetworkSidebarAwgPresenter *amneziawg_presenter;
   NetworkSidebarAwgController *amneziawg;
@@ -294,6 +296,8 @@ static void on_shutdown(GApplication *application, gpointer user_data) {
     network_sidebar_actions_stop(self->actions);
   g_clear_pointer(&self->connection_presenter,
                   network_sidebar_connection_presenter_free);
+  g_clear_pointer(&self->wifi_auth_presenter,
+                  network_sidebar_wifi_auth_presenter_free);
   if (self->amneziawg_presenter != NULL)
     network_sidebar_awg_presenter_stop(self->amneziawg_presenter);
 
@@ -357,18 +361,15 @@ static gboolean ensure_nm_client(NetworkSidebarGuiApp *self) {
   return TRUE;
 }
 
-static AdwToast *toast_callback(const char *message, gpointer user_data) {
+static void show_message_callback(const char *message, gpointer user_data) {
   NetworkSidebarGuiApp *self = user_data;
-  AdwToast *toast;
 
-  if (self->toast_overlay == NULL || self->window == NULL ||
-      !gtk_widget_get_visible(self->window))
-    return NULL;
+  if (self->shutting_down || self->toast_overlay == NULL ||
+      self->window == NULL || !gtk_widget_get_visible(self->window))
+    return;
 
-  toast = adw_toast_new(message);
   adw_toast_overlay_add_toast(ADW_TOAST_OVERLAY(self->toast_overlay),
-                              g_object_ref(toast));
-  return toast;
+                              adw_toast_new(message));
 }
 
 static void schedule_refresh_callback(guint delay_ms, gpointer user_data) {
@@ -445,12 +446,20 @@ static void amneziawg_interaction_callback(gboolean active,
                                 user_data);
 }
 
-static void show_message_callback(const char *message, gpointer user_data) {
+static void
+present_connection_feedback(const char *message,
+                            const NetworkSidebarConnectionUpdate *update,
+                            gpointer user_data) {
   NetworkSidebarGuiApp *self = user_data;
-  g_autoptr(AdwToast) toast = NULL;
-
-  if (!self->shutting_down)
-    toast = toast_callback(message, self);
+  if (self->shutting_down)
+    return;
+  if (update != NULL && update->wifi_auth != NULL &&
+      self->wifi_auth_presenter != NULL &&
+      network_sidebar_wifi_auth_presenter_present(self->wifi_auth_presenter,
+                                                  update))
+    return;
+  if (message != NULL)
+    show_message_callback(message, self);
 }
 
 static void request_editor_callback(const char *const *args,
@@ -469,14 +478,16 @@ static void ensure_actions(NetworkSidebarGuiApp *self) {
             external_interaction_callback, schedule_refresh_callback,
             show_message_callback, self);
   if (self->actions == NULL) {
-    self->actions = network_sidebar_actions_new(self->client, toast_callback,
-                                                schedule_refresh_callback,
-                                                request_editor_callback, self);
-    self->connection_presenter =
-        network_sidebar_connection_presenter_new(show_message_callback, self);
+    self->actions = network_sidebar_actions_new(
+        self->client, show_message_callback, schedule_refresh_callback,
+        request_editor_callback, self);
+    self->connection_presenter = network_sidebar_connection_presenter_new(
+        present_connection_feedback, self);
     network_sidebar_actions_set_connection_notify(
         self->actions, network_sidebar_connection_presenter_notify,
         self->connection_presenter);
+    self->wifi_auth_presenter = network_sidebar_wifi_auth_presenter_new(
+        self->actions, show_message_callback, self);
   }
   if (self->amneziawg_presenter == NULL) {
     self->amneziawg_presenter = network_sidebar_awg_presenter_new(
@@ -486,7 +497,8 @@ static void ensure_actions(NetworkSidebarGuiApp *self) {
     network_sidebar_awg_presenter_start(self->amneziawg_presenter);
   }
   if (self->window != NULL) {
-    network_sidebar_actions_set_parent(self->actions, GTK_WINDOW(self->window));
+    network_sidebar_wifi_auth_presenter_set_parent(self->wifi_auth_presenter,
+                                                   GTK_WINDOW(self->window));
     network_sidebar_profile_editor_presenter_set_parent(
         self->profile_editor_presenter, GTK_WINDOW(self->window));
     if (self->toast_overlay != NULL)
@@ -947,8 +959,6 @@ static gboolean ensure_window(NetworkSidebarGuiApp *self) {
   }
 
   self->window = adw_application_window_new(GTK_APPLICATION(self->application));
-  if (self->actions != NULL)
-    network_sidebar_actions_set_parent(self->actions, GTK_WINDOW(self->window));
   gtk_window_set_title(GTK_WINDOW(self->window), NETWORK_SIDEBAR_APP_NAME);
   gtk_window_set_default_size(GTK_WINDOW(self->window), 1, 1);
   gtk_widget_set_size_request(self->window, 1, 1);

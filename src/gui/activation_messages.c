@@ -62,9 +62,15 @@ char *network_sidebar_connection_update_message(
   case NETWORK_SIDEBAR_CONNECTION_SUCCEEDED: {
     if (action == NETWORK_SIDEBAR_CONNECTION_DISCONNECT)
       return g_strdup_printf("Disconnected %s", name);
-    g_autofree char *kind = network_sidebar_connection_type_label(
-        nm_active_connection_get_connection_type(update->active));
-    return g_strdup_printf("%s connected: %s", kind, name);
+    const char *connection_type =
+        nm_active_connection_get_connection_type(update->active);
+    g_autofree char *kind =
+        network_sidebar_connection_type_label(connection_type);
+    const char *verb =
+        g_strcmp0(connection_type, NM_SETTING_WIREGUARD_SETTING_NAME) == 0
+            ? "activated"
+            : "connected";
+    return g_strdup_printf("%s %s: %s", kind, verb, name);
   }
   case NETWORK_SIDEBAR_CONNECTION_ACTIVATION_LOST:
   case NETWORK_SIDEBAR_CONNECTION_ACTIVATION_FAILED: {
@@ -84,6 +90,8 @@ char *network_sidebar_connection_update_message(
     return g_strdup_printf("%s failed to connect: %s (%s)", kind, name,
                            reason_label);
   }
+  case NETWORK_SIDEBAR_CONNECTION_AUTHENTICATION_REQUIRED:
+    return g_strdup_printf("Wi-Fi authentication is required for %s", name);
   case NETWORK_SIDEBAR_CONNECTION_CANCELLED:
     return NULL;
   }

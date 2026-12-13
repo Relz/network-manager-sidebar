@@ -7,8 +7,11 @@ G_BEGIN_DECLS
 
 typedef struct _NetworkSidebarConnectionPresenter
     NetworkSidebarConnectionPresenter;
-typedef void (*NetworkSidebarConnectionFeedbackCallback)(const char *message,
-                                                         gpointer user_data);
+/* The message is the fallback when the GUI cannot handle a credential
+ * request. Timed progress messages have no corresponding update. */
+typedef void (*NetworkSidebarConnectionFeedbackCallback)(
+    const char *message, const NetworkSidebarConnectionUpdate *update,
+    gpointer user_data);
 
 NetworkSidebarConnectionPresenter *network_sidebar_connection_presenter_new(
     NetworkSidebarConnectionFeedbackCallback present, gpointer user_data);
