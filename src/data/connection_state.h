@@ -20,6 +20,9 @@ typedef enum {
   NETWORK_SIDEBAR_CONNECTION_DISCONNECT,
 } NetworkSidebarConnectionAction;
 
+/* Borrowed, including a connection that has started deactivating. */
+NMActiveConnection *network_sidebar_active_connection_by_uuid(NMClient *client,
+                                                              const char *uuid);
 /* An activation still claims its profile until it starts deactivating. */
 gboolean network_sidebar_profile_uuid_in_use(NMClient *client,
                                              const char *uuid);

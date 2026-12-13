@@ -3,6 +3,7 @@
 #include "amneziawg/controller_internal.h"
 #include "amneziawg/import_loader.h"
 #include "gui/amneziawg_messages.h"
+#include "gui/dialog.h"
 
 #define AWG_MAX_DEFERRED_NOTICES 16
 #define AWG_OMITTED_NOTICE "Some earlier AmneziaWG notifications were omitted"
@@ -382,32 +383,6 @@ static gboolean present_import_chooser(NetworkSidebarAwgPresenter *presenter,
   return TRUE;
 }
 
-static void on_dialog_backdrop_released(GtkGestureClick *gesture, int n_press,
-                                        double x, double y,
-                                        gpointer user_data) {
-  AdwDialog *dialog = user_data;
-  GtkWidget *picked;
-  (void)n_press;
-
-  picked = gtk_widget_pick(GTK_WIDGET(dialog), x, y, GTK_PICK_DEFAULT);
-  if (picked != NULL &&
-      g_strcmp0(gtk_widget_get_css_name(picked), "dimming") == 0) {
-    gtk_gesture_set_state(GTK_GESTURE(gesture), GTK_EVENT_SEQUENCE_CLAIMED);
-    adw_dialog_close(dialog);
-  }
-}
-
-static void close_dialog_on_backdrop_click(AdwDialog *dialog) {
-  GtkGesture *backdrop_click = gtk_gesture_click_new();
-
-  gtk_event_controller_set_propagation_phase(
-      GTK_EVENT_CONTROLLER(backdrop_click), GTK_PHASE_CAPTURE);
-  g_signal_connect(backdrop_click, "released",
-                   G_CALLBACK(on_dialog_backdrop_released), dialog);
-  gtk_widget_add_controller(GTK_WIDGET(dialog),
-                            GTK_EVENT_CONTROLLER(backdrop_click));
-}
-
 static void confirmation_chosen_cb(GObject *source, GAsyncResult *result,
                                    gpointer user_data) {
   ConfirmationData *confirmation = user_data;
@@ -498,7 +473,7 @@ static void present_confirmation(NetworkSidebarAwgPresenter *presenter) {
   adw_alert_dialog_set_default_response(ADW_ALERT_DIALOG(dialog), "cancel");
   adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(dialog), action_id,
                                            ADW_RESPONSE_DESTRUCTIVE);
-  close_dialog_on_backdrop_click(dialog);
+  network_sidebar_dialog_close_on_backdrop_click(dialog);
 
   confirmation = g_new0(ConfirmationData, 1);
   confirmation->presenter = network_sidebar_awg_presenter_ref(presenter);

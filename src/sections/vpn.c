@@ -1,6 +1,7 @@
 #include "sections/vpn.h"
 
 #include "data/vpn_profiles.h"
+#include "gui/profile_removal.h"
 #include "sections/helpers.h"
 
 typedef struct {
@@ -96,9 +97,9 @@ static void on_vpn_edit_clicked(GtkButton *button, gpointer user_data) {
 
 static void on_vpn_remove_clicked(GtkButton *button, gpointer user_data) {
   VpnRowAction *data = user_data;
-  (void)button;
-  network_sidebar_actions_confirm_delete_connection(
-      data->actions, data->connection, profile_kind_label(data->kind));
+  network_sidebar_present_profile_removal(GTK_WIDGET(button), data->actions,
+                                          data->connection,
+                                          profile_kind_label(data->kind));
 }
 
 static void on_import_profile_clicked(GtkButton *button, gpointer user_data) {

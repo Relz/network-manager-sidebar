@@ -16,22 +16,6 @@ static const char *profile_kind_label(NMRemoteConnection *connection) {
   return profile_is_wireguard(connection) ? "WireGuard" : "VPN";
 }
 
-static NMActiveConnection *active_by_uuid(NMClient *client, const char *uuid) {
-  const GPtrArray *active_connections =
-      nm_client_get_active_connections(client);
-
-  if (uuid == NULL)
-    return NULL;
-  for (guint i = 0; active_connections != NULL && i < active_connections->len;
-       i++) {
-    NMActiveConnection *active =
-        g_ptr_array_index((GPtrArray *)active_connections, i);
-    if (g_strcmp0(uuid, nm_active_connection_get_uuid(active)) == 0)
-      return active;
-  }
-  return NULL;
-}
-
 static VpnPluginState vpn_plugin_state_load(void) {
   VpnPluginState state = {0};
   GSList *plugins = nm_vpn_plugin_info_list_load();
@@ -215,7 +199,7 @@ NetworkSidebarVpnProfiles *network_sidebar_vpn_profiles_load(NMClient *client) {
     profile->uuid = g_strdup(nm_connection_get_uuid(NM_CONNECTION(connection)));
     profile->duplicate_name =
         vpn_profile_name_count(sorted_connections, profile->name) > 1;
-    active = active_by_uuid(client, profile->uuid);
+    active = network_sidebar_active_connection_by_uuid(client, profile->uuid);
     profile->active = active != NULL ? g_object_ref(active) : NULL;
     profile->status = vpn_connection_status(active);
     profile->row_state = network_sidebar_vpn_row_state(active);

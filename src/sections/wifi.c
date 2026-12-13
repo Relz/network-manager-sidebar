@@ -2,6 +2,7 @@
 
 #include "data/connection_state.h"
 #include "data/labels.h"
+#include "gui/profile_removal.h"
 #include "sections/helpers.h"
 
 #include <string.h>
@@ -318,23 +319,6 @@ static char *saved_profile_key(NMRemoteConnection *connection) {
   return g_strdup_printf("object:%p", connection);
 }
 
-static NMActiveConnection *active_connection_by_uuid(NMClient *client,
-                                                     const char *uuid) {
-  const GPtrArray *active_connections =
-      nm_client_get_active_connections(client);
-
-  if (uuid == NULL)
-    return NULL;
-  for (guint i = 0; active_connections != NULL && i < active_connections->len;
-       i++) {
-    NMActiveConnection *active =
-        g_ptr_array_index((GPtrArray *)active_connections, i);
-    if (g_strcmp0(uuid, nm_active_connection_get_uuid(active)) == 0)
-      return active;
-  }
-  return NULL;
-}
-
 static NMDeviceWifi *
 compatible_wifi_device_for_profile(NMClient *client,
                                    NMRemoteConnection *connection) {
@@ -355,7 +339,8 @@ compatible_wifi_device_for_profile(NMClient *client,
 static gboolean saved_profile_is_connected(NMClient *client,
                                            NMRemoteConnection *profile) {
   const char *uuid = nm_connection_get_uuid(NM_CONNECTION(profile));
-  NMActiveConnection *active = active_connection_by_uuid(client, uuid);
+  NMActiveConnection *active =
+      network_sidebar_active_connection_by_uuid(client, uuid);
 
   return row_state_preferred(network_sidebar_connection_row_state(active));
 }
@@ -620,10 +605,9 @@ static void on_wifi_edit_clicked(GtkButton *button, gpointer user_data) {
 
 static void on_wifi_remove_clicked(GtkButton *button, gpointer user_data) {
   WifiRowAction *data = user_data;
-  (void)button;
   if (data->saved != NULL)
-    network_sidebar_actions_confirm_delete_connection(data->actions,
-                                                      data->saved, "Wi-Fi");
+    network_sidebar_present_profile_removal(GTK_WIDGET(button), data->actions,
+                                            data->saved, "Wi-Fi");
 }
 
 static void on_wifi_switch(GtkSwitch *switch_widget, GParamSpec *pspec,
@@ -674,7 +658,8 @@ static void add_saved_profile_row(GtkListBox *list, NMClient *client,
                                   NetworkSidebarActions *actions,
                                   NMRemoteConnection *profile) {
   const char *uuid = nm_connection_get_uuid(NM_CONNECTION(profile));
-  NMActiveConnection *active = active_connection_by_uuid(client, uuid);
+  NMActiveConnection *active =
+      network_sidebar_active_connection_by_uuid(client, uuid);
   NetworkSidebarRowState row_state =
       network_sidebar_connection_row_state(active);
   g_autofree char *title =

@@ -77,9 +77,6 @@ void network_sidebar_actions_deactivate(NetworkSidebarActions *actions,
                                         NMActiveConnection *active);
 void network_sidebar_actions_delete_connection(NetworkSidebarActions *actions,
                                                NMRemoteConnection *connection);
-void network_sidebar_actions_confirm_delete_connection(
-    NetworkSidebarActions *actions, NMRemoteConnection *connection,
-    const char *profile_kind);
 /* Request adapters only; the profile-editor presenter owns the workflow. */
 void network_sidebar_actions_edit_connection(NetworkSidebarActions *actions,
                                              NMRemoteConnection *connection);

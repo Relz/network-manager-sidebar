@@ -1,7 +1,9 @@
 #include "actions/network_actions.h"
 
 #include "actions/wired_requests.h"
+#include "data/connection_state.h"
 #include "data/labels.h"
+#include "gui/dialog.h"
 #include "sections/helpers.h"
 
 #include <adwaita.h>
@@ -17,6 +19,7 @@ struct _NetworkSidebarActions {
   gint ref_count;
   NMClient *client;
   GtkWindow *parent;
+  gboolean stopped;
   NetworkSidebarToastCallback toast;
   NetworkSidebarScheduleRefreshCallback schedule_refresh;
   NetworkSidebarRequestEditorCallback request_editor;
@@ -41,7 +44,6 @@ typedef struct {
   NMDeviceWifi *wifi_device;
   NMAccessPoint *wifi_ap;
   NMRemoteConnection *saved_wifi;
-  NMRemoteConnection *connection;
 } AsyncAction;
 
 typedef struct {
@@ -122,6 +124,7 @@ void network_sidebar_actions_set_parent(NetworkSidebarActions *actions,
 
 void network_sidebar_actions_stop(NetworkSidebarActions *actions) {
   actions->parent = NULL;
+  actions->stopped = TRUE;
   actions->toast = NULL;
   actions->schedule_refresh = NULL;
   actions->request_editor = NULL;
@@ -152,7 +155,6 @@ static void async_action_free(AsyncAction *async) {
   g_clear_object(&async->wifi_device);
   g_clear_object(&async->wifi_ap);
   g_clear_object(&async->saved_wifi);
-  g_clear_object(&async->connection);
   g_free(async->temp_uuid);
   g_free(async->name);
   g_free(async);
@@ -415,32 +417,6 @@ static DisabledResponseTooltip *attach_disabled_response_tooltip(
   g_signal_connect(dialog, "query-tooltip",
                    G_CALLBACK(on_disabled_response_query_tooltip), tooltip);
   return tooltip;
-}
-
-static void on_dialog_backdrop_released(GtkGestureClick *gesture, int n_press,
-                                        double x, double y,
-                                        gpointer user_data) {
-  AdwDialog *dialog = user_data;
-  GtkWidget *picked;
-  (void)n_press;
-
-  picked = gtk_widget_pick(GTK_WIDGET(dialog), x, y, GTK_PICK_DEFAULT);
-  if (picked != NULL &&
-      g_strcmp0(gtk_widget_get_css_name(picked), "dimming") == 0) {
-    gtk_gesture_set_state(GTK_GESTURE(gesture), GTK_EVENT_SEQUENCE_CLAIMED);
-    adw_dialog_close(dialog);
-  }
-}
-
-static void close_dialog_on_backdrop_click(AdwDialog *dialog) {
-  GtkGesture *backdrop_click = gtk_gesture_click_new();
-
-  gtk_event_controller_set_propagation_phase(
-      GTK_EVENT_CONTROLLER(backdrop_click), GTK_PHASE_CAPTURE);
-  g_signal_connect(backdrop_click, "released",
-                   G_CALLBACK(on_dialog_backdrop_released), dialog);
-  gtk_widget_add_controller(GTK_WIDGET(dialog),
-                            GTK_EVENT_CONTROLLER(backdrop_click));
 }
 
 typedef struct {
@@ -1377,7 +1353,7 @@ static void prompt_wifi_password(NetworkSidebarActions *actions,
   g_signal_connect(password_row, "notify::text",
                    G_CALLBACK(on_password_text_changed), validation);
   sync_password_connect_response(validation);
-  close_dialog_on_backdrop_click(dialog);
+  network_sidebar_dialog_close_on_backdrop_click(dialog);
 
   data = g_new0(PasswordDialogData, 1);
   data->actions = network_sidebar_actions_ref(actions);
@@ -1525,25 +1501,6 @@ void network_sidebar_actions_deactivate(NetworkSidebarActions *actions,
                                         async_action_new(actions, name));
 }
 
-static NMActiveConnection *
-active_connection_for_remote_connection(NetworkSidebarActions *actions,
-                                        NMRemoteConnection *connection) {
-  const char *uuid = nm_connection_get_uuid(NM_CONNECTION(connection));
-  const GPtrArray *active_connections =
-      nm_client_get_active_connections(actions->client);
-
-  if (uuid == NULL)
-    return NULL;
-  for (guint i = 0; active_connections != NULL && i < active_connections->len;
-       i++) {
-    NMActiveConnection *active =
-        g_ptr_array_index((GPtrArray *)active_connections, i);
-    if (g_strcmp0(uuid, nm_active_connection_get_uuid(active)) == 0)
-      return active;
-  }
-  return NULL;
-}
-
 static void delete_finish_cb(GObject *source, GAsyncResult *result,
                              gpointer user_data) {
   AsyncAction *async = user_data;
@@ -1563,10 +1520,17 @@ static void delete_finish_cb(GObject *source, GAsyncResult *result,
   async_action_free(async);
 }
 
+typedef struct {
+  AsyncAction *async;
+  NMRemoteConnection *connection;
+} DeleteAfterDeactivate;
+
 static void delete_after_deactivate_finish_cb(GObject *source,
                                               GAsyncResult *result,
                                               gpointer user_data) {
-  AsyncAction *async = user_data;
+  g_autofree DeleteAfterDeactivate *pending = user_data;
+  AsyncAction *async = pending->async;
+  g_autoptr(NMRemoteConnection) connection = pending->connection;
   g_autoptr(GError) error = NULL;
 
   if (!nm_client_deactivate_connection_finish(NM_CLIENT(source), result,
@@ -1584,29 +1548,36 @@ static void delete_after_deactivate_finish_cb(GObject *source,
     g_autofree char *message = g_strdup_printf("Removing %s...", async->name);
     toast(async->actions, message);
   }
-  nm_remote_connection_delete_async(async->connection, NULL, delete_finish_cb,
-                                    async);
+  nm_remote_connection_delete_async(connection, NULL, delete_finish_cb, async);
 }
 
 void network_sidebar_actions_delete_connection(NetworkSidebarActions *actions,
                                                NMRemoteConnection *connection) {
+  if (actions->stopped)
+    return;
+  if (nm_object_get_client(NM_OBJECT(connection)) != actions->client) {
+    toast(actions, "The profile is no longer available");
+    schedule_refresh(actions, 0);
+    return;
+  }
   g_autofree char *name =
       network_sidebar_connection_name(NM_CONNECTION(connection), "connection");
-  NMActiveConnection *active =
-      active_connection_for_remote_connection(actions, connection);
+  NMActiveConnection *active = network_sidebar_active_connection_by_uuid(
+      actions->client, nm_connection_get_uuid(NM_CONNECTION(connection)));
 
   if (active != NULL) {
-    AsyncAction *async = async_action_new(actions, name);
+    DeleteAfterDeactivate *pending = g_new0(DeleteAfterDeactivate, 1);
     g_autofree char *watch_key = activation_watch_key(active, name);
     g_autofree char *message =
         g_strdup_printf("Disconnecting and removing %s...", name);
 
-    async->connection = g_object_ref(connection);
+    pending->async = async_action_new(actions, name);
+    pending->connection = g_object_ref(connection);
     g_hash_table_remove(actions->activation_watches, watch_key);
     toast(actions, message);
     nm_client_deactivate_connection_async(actions->client, active, NULL,
                                           delete_after_deactivate_finish_cb,
-                                          async);
+                                          pending);
     return;
   }
 
@@ -1616,70 +1587,6 @@ void network_sidebar_actions_delete_connection(NetworkSidebarActions *actions,
   }
   nm_remote_connection_delete_async(connection, NULL, delete_finish_cb,
                                     async_action_new(actions, name));
-}
-
-typedef struct {
-  NetworkSidebarActions *actions;
-  NMRemoteConnection *connection;
-} DeleteConfirmData;
-
-static void delete_confirm_data_free(DeleteConfirmData *data) {
-  network_sidebar_actions_unref(data->actions);
-  g_object_unref(data->connection);
-  g_free(data);
-}
-
-static void delete_confirm_chosen_cb(GObject *source, GAsyncResult *result,
-                                     gpointer user_data) {
-  DeleteConfirmData *data = user_data;
-  const char *response =
-      adw_alert_dialog_choose_finish(ADW_ALERT_DIALOG(source), result);
-
-  if (g_strcmp0(response, "confirm") == 0)
-    network_sidebar_actions_delete_connection(data->actions, data->connection);
-  delete_confirm_data_free(data);
-}
-
-void network_sidebar_actions_confirm_delete_connection(
-    NetworkSidebarActions *actions, NMRemoteConnection *connection,
-    const char *profile_kind) {
-  const char *kind = profile_kind != NULL ? profile_kind : "connection";
-  gboolean active =
-      active_connection_for_remote_connection(actions, connection) != NULL;
-  g_autofree char *name = network_sidebar_connection_name(
-      NM_CONNECTION(connection),
-      profile_kind != NULL ? profile_kind : "profile");
-  g_autofree char *heading = g_strdup_printf("Remove %s?", name);
-  g_autofree char *body =
-      active
-          ? g_strdup_printf("This disconnects the active %s connection and "
-                            "removes the saved profile from NetworkManager.",
-                            kind)
-          : g_strdup_printf(
-                "This removes the saved %s profile from NetworkManager.", kind);
-  AdwDialog *dialog;
-  DeleteConfirmData *data;
-
-  if (actions->parent == NULL) {
-    toast(actions, "Could not show remove confirmation");
-    return;
-  }
-
-  dialog = adw_alert_dialog_new(heading, body);
-  gtk_widget_add_css_class(GTK_WIDGET(dialog), "nm-sidebar-dialog");
-  adw_alert_dialog_add_response(ADW_ALERT_DIALOG(dialog), "cancel", "Cancel");
-  adw_alert_dialog_add_response(ADW_ALERT_DIALOG(dialog), "confirm", "Remove");
-  adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(dialog), "cancel");
-  adw_alert_dialog_set_default_response(ADW_ALERT_DIALOG(dialog), "cancel");
-  adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(dialog), "confirm",
-                                           ADW_RESPONSE_DESTRUCTIVE);
-  close_dialog_on_backdrop_click(dialog);
-
-  data = g_new0(DeleteConfirmData, 1);
-  data->actions = network_sidebar_actions_ref(actions);
-  data->connection = g_object_ref(connection);
-  adw_alert_dialog_choose(ADW_ALERT_DIALOG(dialog), GTK_WIDGET(actions->parent),
-                          NULL, delete_confirm_chosen_cb, data);
 }
 
 static void open_editor(NetworkSidebarActions *actions,

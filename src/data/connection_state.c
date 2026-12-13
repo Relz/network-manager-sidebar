@@ -1,5 +1,18 @@
 #include "data/connection_state.h"
 
+NMActiveConnection *
+network_sidebar_active_connection_by_uuid(NMClient *client, const char *uuid) {
+  if (uuid == NULL)
+    return NULL;
+  const GPtrArray *actives = nm_client_get_active_connections(client);
+  for (guint i = 0; actives != NULL && i < actives->len; i++) {
+    NMActiveConnection *active = g_ptr_array_index(actives, i);
+    if (g_strcmp0(nm_active_connection_get_uuid(active), uuid) == 0)
+      return active;
+  }
+  return NULL;
+}
+
 gboolean network_sidebar_profile_uuid_in_use(NMClient *client,
                                              const char *uuid) {
   if (uuid == NULL)
