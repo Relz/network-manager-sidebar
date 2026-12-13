@@ -8,6 +8,7 @@
 #include "core/target_output.h"
 #include "gui/amneziawg_presenter.h"
 #include "gui/command_server.h"
+#include "gui/connection_presenter.h"
 #include "gui/layer_shell.h"
 #include "gui/profile_editor_presenter.h"
 #include "gui/styles.h"
@@ -35,6 +36,7 @@ struct _NetworkSidebarGuiApp {
   AdwApplication *application;
   NMClient *client;
   NetworkSidebarActions *actions;
+  NetworkSidebarConnectionPresenter *connection_presenter;
   NetworkSidebarProfileEditorPresenter *profile_editor_presenter;
   NetworkSidebarAwgPresenter *amneziawg_presenter;
   NetworkSidebarAwgController *amneziawg;
@@ -289,7 +291,9 @@ static void on_shutdown(GApplication *application, gpointer user_data) {
     network_sidebar_profile_editor_presenter_stop(
         self->profile_editor_presenter);
   if (self->actions != NULL)
-    network_sidebar_actions_set_parent(self->actions, NULL);
+    network_sidebar_actions_stop(self->actions);
+  g_clear_pointer(&self->connection_presenter,
+                  network_sidebar_connection_presenter_free);
   if (self->amneziawg_presenter != NULL)
     network_sidebar_awg_presenter_stop(self->amneziawg_presenter);
 
@@ -441,7 +445,7 @@ static void amneziawg_interaction_callback(gboolean active,
                                 user_data);
 }
 
-static void external_error_callback(const char *message, gpointer user_data) {
+static void show_message_callback(const char *message, gpointer user_data) {
   NetworkSidebarGuiApp *self = user_data;
   g_autoptr(AdwToast) toast = NULL;
 
@@ -463,11 +467,17 @@ static void ensure_actions(NetworkSidebarGuiApp *self) {
     self->profile_editor_presenter =
         network_sidebar_profile_editor_presenter_new(
             external_interaction_callback, schedule_refresh_callback,
-            external_error_callback, self);
-  if (self->actions == NULL)
+            show_message_callback, self);
+  if (self->actions == NULL) {
     self->actions = network_sidebar_actions_new(self->client, toast_callback,
                                                 schedule_refresh_callback,
                                                 request_editor_callback, self);
+    self->connection_presenter =
+        network_sidebar_connection_presenter_new(show_message_callback, self);
+    network_sidebar_actions_set_connection_notify(
+        self->actions, network_sidebar_connection_presenter_notify,
+        self->connection_presenter);
+  }
   if (self->amneziawg_presenter == NULL) {
     self->amneziawg_presenter = network_sidebar_awg_presenter_new(
         schedule_refresh_callback, amneziawg_interaction_callback, self);

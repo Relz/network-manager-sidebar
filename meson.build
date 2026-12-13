@@ -96,11 +96,14 @@ data_sources = [
   'src/data/connection_state.c',
   'src/data/labels.c',
   'src/data/vpn_profiles.c',
+  'src/data/wired.c',
 ]
 
 action_sources = [
+  'src/actions/activation_watch.c',
   'src/actions/editor_session.c',
   'src/actions/network_actions.c',
+  'src/actions/wired_requests.c',
 ]
 
 section_sources = [
@@ -125,8 +128,10 @@ executable(
 executable(
   'nm-sidebar-gui',
   [
+    'src/gui/activation_messages.c',
     'src/gui/app.c',
     'src/gui/command_server.c',
+    'src/gui/connection_presenter.c',
     'src/gui/layer_shell.c',
     'src/gui/main.c',
     'src/gui/profile_editor_presenter.c',

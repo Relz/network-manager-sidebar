@@ -6,7 +6,7 @@ Native GTK4/libadwaita NetworkManager sidebar for Wayland desktops. Opens as a r
 
 ## Features
 
-- View Ethernet status and disconnect wired connections.
+- Click a wired port to disconnect or reconnect it. Its row stays visible while the cable has a link.
 - Scan and connect to Wi-Fi networks, enter passwords, and toggle Wi-Fi or global networking.
 - Import, create, edit, connect, disconnect, and remove VPN and NetworkManager WireGuard profiles.
 - Import, replace, connect, disconnect, and remove AmneziaWG profiles.

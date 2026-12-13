@@ -1,5 +1,6 @@
 #include "actions/network_actions.h"
 
+#include "actions/wired_requests.h"
 #include "data/labels.h"
 #include "sections/helpers.h"
 
@@ -26,6 +27,9 @@ struct _NetworkSidebarActions {
   char *wifi_scan_error;
   gint64 last_scan_us;
   GHashTable *activation_watches;
+  NetworkSidebarWiredRequests *wired_requests;
+  NetworkSidebarConnectionNotify connection_notify;
+  gpointer connection_notify_data;
 };
 
 typedef struct {
@@ -59,6 +63,9 @@ static AdwToast *toast_with_handle(NetworkSidebarActions *actions,
                                    const char *message);
 static void toast(NetworkSidebarActions *actions, const char *message);
 static void schedule_refresh(NetworkSidebarActions *actions, guint delay_ms);
+static void on_wired_update(const NetworkSidebarWiredTarget *command,
+                            const NetworkSidebarConnectionUpdate *update,
+                            gpointer user_data);
 static void activation_watch_free(ActivationWatch *watch);
 static void open_editor(NetworkSidebarActions *actions,
                         const char *const *args);
@@ -81,6 +88,8 @@ NetworkSidebarActions *network_sidebar_actions_new(
   actions->user_data = user_data;
   actions->activation_watches = g_hash_table_new_full(
       g_str_hash, g_str_equal, g_free, (GDestroyNotify)activation_watch_free);
+  actions->wired_requests =
+      network_sidebar_wired_requests_new(on_wired_update, actions);
   return actions;
 }
 
@@ -99,6 +108,7 @@ void network_sidebar_actions_unref(NetworkSidebarActions *actions) {
     g_source_remove(actions->wifi_scan_settle_source);
   g_free(actions->wifi_scan_error);
   g_clear_pointer(&actions->activation_watches, g_hash_table_unref);
+  network_sidebar_wired_requests_free(actions->wired_requests);
   g_clear_object(&actions->client);
   g_free(actions);
 }
@@ -108,6 +118,23 @@ void network_sidebar_actions_set_parent(NetworkSidebarActions *actions,
   if (actions == NULL)
     return;
   actions->parent = parent;
+}
+
+void network_sidebar_actions_stop(NetworkSidebarActions *actions) {
+  actions->parent = NULL;
+  actions->toast = NULL;
+  actions->schedule_refresh = NULL;
+  actions->request_editor = NULL;
+  actions->connection_notify = NULL;
+  actions->connection_notify_data = NULL;
+  network_sidebar_wired_requests_stop(actions->wired_requests);
+}
+
+void network_sidebar_actions_set_connection_notify(
+    NetworkSidebarActions *actions, NetworkSidebarConnectionNotify notify,
+    gpointer user_data) {
+  actions->connection_notify = notify;
+  actions->connection_notify_data = user_data;
 }
 
 static AsyncAction *async_action_new(NetworkSidebarActions *actions,
@@ -129,6 +156,14 @@ static void async_action_free(AsyncAction *async) {
   g_free(async->temp_uuid);
   g_free(async->name);
   g_free(async);
+}
+
+static void notify_connection(NetworkSidebarActions *actions,
+                              gconstpointer request,
+                              const NetworkSidebarConnectionUpdate *update) {
+  if (actions->connection_notify != NULL)
+    actions->connection_notify(request, update,
+                               actions->connection_notify_data);
 }
 
 static gboolean ap_has_ssid(NMAccessPoint *ap) {
@@ -921,6 +956,108 @@ void network_sidebar_actions_activate_connection(NetworkSidebarActions *actions,
   nm_client_activate_connection_async(actions->client, connection, device,
                                       specific_object, NULL, activate_finish_cb,
                                       async_action_new(actions, name));
+}
+
+NetworkSidebarWiredPort
+network_sidebar_actions_get_wired_port(NetworkSidebarActions *actions,
+                                       NMDevice *device) {
+  return network_sidebar_wired_requests_get_port(actions->wired_requests,
+                                                 actions->client, device);
+}
+
+static void on_wired_update(const NetworkSidebarWiredTarget *command,
+                            const NetworkSidebarConnectionUpdate *update,
+                            gpointer user_data) {
+  g_autoptr(NetworkSidebarActions) actions =
+      network_sidebar_actions_ref(user_data);
+  NetworkSidebarConnectionUpdate notice = *update;
+  g_autofree char *name = NULL;
+  if (update->event == NETWORK_SIDEBAR_CONNECTION_ADMITTED) {
+    name = command->action == NETWORK_SIDEBAR_CONNECTION_DISCONNECT
+               ? network_sidebar_active_connection_name(
+                     command->disconnect_target, "Ethernet")
+               : network_sidebar_connection_name(
+                     NM_CONNECTION(command->connect_profile), "Ethernet");
+    notice.name = name;
+  }
+  notify_connection(actions, command, &notice);
+  if (update->event != NETWORK_SIDEBAR_CONNECTION_ACCEPTED)
+    schedule_refresh(actions, 0);
+}
+
+typedef struct {
+  NetworkSidebarActions *actions;
+  NetworkSidebarWiredTarget *command;
+} WiredCall;
+
+static void wired_call_replied(WiredCall *call, NMActiveConnection *accepted,
+                               const GError *error) {
+  network_sidebar_wired_requests_replied(call->actions->wired_requests,
+                                         call->command, accepted, error);
+  network_sidebar_wired_target_unref(call->command);
+  network_sidebar_actions_unref(call->actions);
+  g_free(call);
+}
+
+static void wired_connect_finish_cb(GObject *source, GAsyncResult *result,
+                                    gpointer user_data) {
+  WiredCall *call = user_data;
+  g_autoptr(GError) error = NULL;
+  g_autoptr(NMActiveConnection) active =
+      call->command->action == NETWORK_SIDEBAR_CONNECTION_CONNECT_SAVED
+          ? nm_client_activate_connection_finish(NM_CLIENT(source), result,
+                                                 &error)
+          : nm_client_add_and_activate_connection_finish(NM_CLIENT(source),
+                                                         result, &error);
+  wired_call_replied(call, active, error);
+}
+
+static void wired_disconnect_finish_cb(GObject *source, GAsyncResult *result,
+                                       gpointer user_data) {
+  WiredCall *call = user_data;
+  g_autoptr(GError) error = NULL;
+  gboolean accepted =
+      nm_device_disconnect_finish(NM_DEVICE(source), result, &error);
+  wired_call_replied(call, accepted ? call->command->disconnect_target : NULL,
+                     error);
+}
+
+void network_sidebar_actions_toggle_wired(
+    NetworkSidebarActions *owner, const NetworkSidebarWiredTarget *expected) {
+  g_autoptr(NetworkSidebarActions) actions = network_sidebar_actions_ref(owner);
+  NetworkSidebarWiredTarget *command = network_sidebar_wired_requests_try_begin(
+      actions->wired_requests, actions->client, expected);
+  if (command == NULL) {
+    schedule_refresh(actions, 0);
+    return;
+  }
+
+  WiredCall *call = g_new0(WiredCall, 1);
+  call->actions = network_sidebar_actions_ref(actions);
+  call->command = command;
+
+  switch (command->action) {
+  case NETWORK_SIDEBAR_CONNECTION_DISCONNECT:
+    /* Disconnect the device so another autoconnect profile cannot immediately
+     * take its place. This leaves every saved profile's settings intact. */
+    nm_device_disconnect_async(command->device, NULL,
+                               wired_disconnect_finish_cb, call);
+    return;
+  case NETWORK_SIDEBAR_CONNECTION_CONNECT_SAVED:
+    nm_client_activate_connection_async(
+        actions->client, NM_CONNECTION(command->connect_profile),
+        command->device, NULL, NULL, wired_connect_finish_cb, call);
+    return;
+  case NETWORK_SIDEBAR_CONNECTION_CREATE_AND_CONNECT:
+    /* First use of a port with no suitable profile, as for `nmcli device up`.
+     */
+    nm_client_add_and_activate_connection_async(actions->client, NULL,
+                                                command->device, NULL, NULL,
+                                                wired_connect_finish_cb, call);
+    return;
+  case NETWORK_SIDEBAR_CONNECTION_ACTION_NONE:
+    g_assert_not_reached();
+  }
 }
 
 static void add_and_activate_wifi_finish_cb(GObject *source,

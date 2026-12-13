@@ -1,5 +1,20 @@
 #include "data/connection_state.h"
 
+gboolean network_sidebar_profile_uuid_in_use(NMClient *client,
+                                             const char *uuid) {
+  if (uuid == NULL)
+    return FALSE;
+  const GPtrArray *actives = nm_client_get_active_connections(client);
+  for (guint i = 0; actives != NULL && i < actives->len; i++) {
+    NMActiveConnection *active = g_ptr_array_index(actives, i);
+    if (nm_active_connection_get_state(active) <
+            NM_ACTIVE_CONNECTION_STATE_DEACTIVATING &&
+        g_strcmp0(nm_active_connection_get_uuid(active), uuid) == 0)
+      return TRUE;
+  }
+  return FALSE;
+}
+
 NetworkSidebarRowState
 network_sidebar_connection_row_state(NMActiveConnection *active) {
   NMActiveConnectionState state;

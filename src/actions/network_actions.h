@@ -1,6 +1,9 @@
 #ifndef NETWORK_SIDEBAR_ACTIONS_NETWORK_ACTIONS_H
 #define NETWORK_SIDEBAR_ACTIONS_NETWORK_ACTIONS_H
 
+#include "actions/connection_event.h"
+#include "data/wired.h"
+
 #include <NetworkManager.h>
 #include <adwaita.h>
 #include <gtk/gtk.h>
@@ -31,6 +34,12 @@ network_sidebar_actions_ref(NetworkSidebarActions *actions);
 void network_sidebar_actions_unref(NetworkSidebarActions *actions);
 void network_sidebar_actions_set_parent(NetworkSidebarActions *actions,
                                         GtkWindow *parent);
+/* Detach GUI callbacks and stop pending wired requests before GUI teardown. */
+void network_sidebar_actions_stop(NetworkSidebarActions *actions);
+/* Observer data is borrowed; detach the observer before freeing it. */
+void network_sidebar_actions_set_connection_notify(
+    NetworkSidebarActions *actions, NetworkSidebarConnectionNotify notify,
+    gpointer user_data);
 
 gboolean network_sidebar_actions_get_wifi_scan_in_progress(
     NetworkSidebarActions *actions);
@@ -43,6 +52,11 @@ void network_sidebar_actions_set_wireless_enabled(
 void network_sidebar_actions_request_scan(NetworkSidebarActions *actions);
 void network_sidebar_actions_schedule_refresh(NetworkSidebarActions *actions,
                                               guint delay_ms);
+NetworkSidebarWiredPort
+network_sidebar_actions_get_wired_port(NetworkSidebarActions *actions,
+                                       NMDevice *device);
+void network_sidebar_actions_toggle_wired(
+    NetworkSidebarActions *actions, const NetworkSidebarWiredTarget *expected);
 void network_sidebar_actions_activate_connection(NetworkSidebarActions *actions,
                                                  NMConnection *connection,
                                                  NMDevice *device,

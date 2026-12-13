@@ -13,6 +13,16 @@ typedef enum {
   NETWORK_SIDEBAR_ROW_STATE_DISCONNECTED,
 } NetworkSidebarRowState;
 
+typedef enum {
+  NETWORK_SIDEBAR_CONNECTION_ACTION_NONE,
+  NETWORK_SIDEBAR_CONNECTION_CONNECT_SAVED,
+  NETWORK_SIDEBAR_CONNECTION_CREATE_AND_CONNECT,
+  NETWORK_SIDEBAR_CONNECTION_DISCONNECT,
+} NetworkSidebarConnectionAction;
+
+/* An activation still claims its profile until it starts deactivating. */
+gboolean network_sidebar_profile_uuid_in_use(NMClient *client,
+                                             const char *uuid);
 NetworkSidebarRowState
 network_sidebar_connection_row_state(NMActiveConnection *active);
 NetworkSidebarRowState
