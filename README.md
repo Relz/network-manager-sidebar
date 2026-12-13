@@ -53,6 +53,20 @@ Add an `on-click` entry to your Waybar module:
 
 Waybar's `WAYBAR_OUTPUT_NAME` selects the output automatically. Override it with `NM_SIDEBAR_OUTPUT=eDP-1 nm-sidebar --toggle`.
 
+### systemd user service
+
+A systemd user service exists that will be optionally installed if systemd is detected on your system. You may disable this explicitly by passing `-Dsystemd=disabled` your meson options.
+An additional requirement is that your session must have the `WAYLAND_DISPLAY` environment exported to systemd. See your compositor's documentation for how to do this.
+
+Running the service will start `nm-sidebar` in `--background` mode:
+```shell
+# Equivalent to nm-sidebar --background
+systemctl --user start nm-sidebar.service
+
+# Or, enable it to start when you log in
+systemctl --user enable --now nm-sidebar.service
+```
+
 ### Custom styles
 
 Put CSS overrides in `$XDG_CONFIG_HOME/nm-sidebar/nm-sidebar.css` (default: `~/.config/nm-sidebar/nm-sidebar.css`), then run `nm-sidebar --reload-css`.
