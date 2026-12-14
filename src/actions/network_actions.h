@@ -58,6 +58,7 @@ void network_sidebar_actions_activate_connection(NetworkSidebarActions *actions,
 void network_sidebar_actions_connect_wifi(NetworkSidebarActions *actions,
                                           NMDeviceWifi *device,
                                           NMAccessPoint *ap);
+/* Revalidate the password request against the current AP and profile. */
 void network_sidebar_actions_submit_wifi_password(
     NetworkSidebarActions *actions,
     const NetworkSidebarWifiAuthRequest *request, const char *password);

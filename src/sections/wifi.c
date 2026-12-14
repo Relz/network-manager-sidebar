@@ -2,6 +2,7 @@
 
 #include "data/connection_state.h"
 #include "data/labels.h"
+#include "data/wifi_auth.h"
 #include "gui/profile_removal.h"
 #include "sections/helpers.h"
 
@@ -195,14 +196,6 @@ static WifiMember *wifi_member_new(NMDeviceWifi *device, NMAccessPoint *ap,
   return member;
 }
 
-static gboolean wifi_member_matches_profile(WifiMember *member,
-                                            NMRemoteConnection *profile) {
-  NMConnection *connection = NM_CONNECTION(profile);
-
-  return nm_device_connection_valid(NM_DEVICE(member->device), connection) &&
-         nm_access_point_connection_valid(member->ap, connection);
-}
-
 static gboolean wifi_member_active_for_profile(WifiMember *member,
                                                NMRemoteConnection *profile) {
   const char *uuid = nm_connection_get_uuid(NM_CONNECTION(profile));
@@ -247,7 +240,8 @@ wifi_entry_best_member_for_profile(WifiEntry *entry,
     WifiMember *member = g_ptr_array_index(entry->members, i);
 
     if (profile != NULL && !wifi_member_active_for_profile(member, profile) &&
-        !wifi_member_matches_profile(member, profile))
+        !network_sidebar_wifi_profile_matches(member->device, member->ap,
+                                              profile))
       continue;
     if (best == NULL || wifi_member_preferred(member, best, profile))
       best = member;
@@ -472,7 +466,8 @@ static char *wifi_entry_frequency_label(WifiEntry *entry,
         nm_access_point_get_frequency(member->ap));
 
     if (profile != NULL && !wifi_member_active_for_profile(member, profile) &&
-        !wifi_member_matches_profile(member, profile))
+        !network_sidebar_wifi_profile_matches(member->device, member->ap,
+                                              profile))
       continue;
     if (g_hash_table_contains(seen, label))
       continue;

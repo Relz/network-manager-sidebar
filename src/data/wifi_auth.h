@@ -21,10 +21,15 @@ typedef struct {
   NMDeviceWifi *device;
   NMAccessPoint *ap;
   NMRemoteConnection *saved;
+  /* Profile version when prompted, or zero if unavailable. */
+  guint64 saved_version_id;
   /* Static key-management string for a password request only. */
   const char *password_key_mgmt;
 } NetworkSidebarWifiAuthRequest;
 
+gboolean network_sidebar_wifi_profile_matches(NMDeviceWifi *device,
+                                              NMAccessPoint *ap,
+                                              NMRemoteConnection *profile);
 /* A static validation message, or NULL when the password can be submitted. */
 const char *network_sidebar_wifi_password_error(const char *password);
 

@@ -331,6 +331,13 @@ static void temporary_wifi_cleanup_attempt(TemporaryWifiCleanup *cleanup) {
     return;
   }
 
+  /* A late failure from the original attempt must not delete a profile that
+   * NetworkManager has already started using again. */
+  if (network_sidebar_profile_uuid_in_use(cleanup->actions->client,
+                                          cleanup->uuid)) {
+    temporary_wifi_cleanup_free(cleanup);
+    return;
+  }
   nm_remote_connection_delete_async(
       connection, NULL, temporary_wifi_cleanup_delete_finish_cb, cleanup);
 }
@@ -400,8 +407,7 @@ static void
 on_wifi_activation_update(const NetworkSidebarConnectionUpdate *update,
                           gpointer user_data) {
   WifiActivation *wifi = user_data;
-  if (update->event == NETWORK_SIDEBAR_CONNECTION_ACTIVATION_FAILED ||
-      update->event == NETWORK_SIDEBAR_CONNECTION_ACTIVATION_LOST) {
+  if (update->event == NETWORK_SIDEBAR_CONNECTION_ACTIVATION_FAILED) {
     wifi_activation_failed(wifi, reason_looks_like_auth_failure(update->reason),
                            *update, 500);
     return;
@@ -852,7 +858,9 @@ static void commit_password_finish_cb(GObject *source, GAsyncResult *result,
   g_autofree char *name =
       network_sidebar_connection_name(NM_CONNECTION(saved), "Wi-Fi");
 
-  if (!nm_remote_connection_commit_changes_finish(saved, result, &error)) {
+  g_autoptr(GVariant) reply =
+      nm_remote_connection_update2_finish(saved, result, &error);
+  if (reply == NULL) {
     g_autofree char *message =
         g_strdup_printf("Could not update Wi-Fi password for %s: %s", name,
                         error != NULL ? error->message : "unknown error");
@@ -869,54 +877,72 @@ static void commit_password_finish_cb(GObject *source, GAsyncResult *result,
   g_free(data);
 }
 
-static void update_saved_wifi_password(NetworkSidebarActions *actions,
-                                       NMDeviceWifi *device, NMAccessPoint *ap,
-                                       NMRemoteConnection *saved,
-                                       const char *key_mgmt,
-                                       const char *password) {
+static void
+update_saved_wifi_password(NetworkSidebarActions *actions,
+                           const NetworkSidebarWifiAuthRequest *request,
+                           const char *password) {
+  NMRemoteConnection *saved = request->saved;
   g_autoptr(NMConnection) clone =
       nm_simple_connection_new_clone(NM_CONNECTION(saved));
   NMSettingWirelessSecurity *security =
       nm_connection_get_setting_wireless_security(clone);
   g_autofree char *name =
       network_sidebar_connection_name(NM_CONNECTION(saved), "Wi-Fi");
-  if (security == NULL) {
-    NMSetting *new_security = nm_setting_wireless_security_new();
-    nm_connection_add_setting(clone, new_security);
-    security = NM_SETTING_WIRELESS_SECURITY(new_security);
-  }
-  g_object_set(security, NM_SETTING_WIRELESS_SECURITY_KEY_MGMT, key_mgmt,
-               NM_SETTING_WIRELESS_SECURITY_PSK, password, NULL);
-  nm_connection_replace_settings_from_connection(NM_CONNECTION(saved), clone);
+  g_object_set(security, NM_SETTING_WIRELESS_SECURITY_PSK, password, NULL);
+  g_autoptr(GVariant) settings = g_variant_ref_sink(
+      nm_connection_to_dbus(clone, NM_CONNECTION_SERIALIZE_ALL));
+
+  /* Let the daemon catch edits that raced with local revalidation. */
+  GVariantDict options;
+  g_variant_dict_init(&options, NULL);
+  if (request->saved_version_id != 0)
+    g_variant_dict_insert(&options, "version-id", "t",
+                          request->saved_version_id);
+  g_autoptr(GVariant) args = g_variant_ref_sink(g_variant_dict_end(&options));
 
   SavedWifiPasswordUpdate *data = g_new0(SavedWifiPasswordUpdate, 1);
   data->actions = network_sidebar_actions_ref(actions);
-  data->device = g_object_ref(device);
-  data->ap = g_object_ref(ap);
+  data->device = g_object_ref(request->device);
+  data->ap = g_object_ref(request->ap);
   g_autofree char *message =
       g_strdup_printf("Updating Wi-Fi password for %s...", name);
-  nm_remote_connection_commit_changes_async(saved, TRUE, NULL,
-                                            commit_password_finish_cb, data);
+  nm_remote_connection_update2(saved, settings,
+                               NM_SETTINGS_UPDATE2_FLAG_TO_DISK, args, NULL,
+                               commit_password_finish_cb, data);
   toast(actions, message);
 }
 
 void network_sidebar_actions_submit_wifi_password(
     NetworkSidebarActions *actions,
     const NetworkSidebarWifiAuthRequest *request, const char *password) {
-  if (actions->stopped || request->kind != NETWORK_SIDEBAR_WIFI_AUTH_PASSWORD)
+  if (actions->stopped)
     return;
+  NetworkSidebarWifiAuthRequest current = network_sidebar_wifi_auth_request(
+      request->device, request->ap, request->saved);
+  if (request->kind != NETWORK_SIDEBAR_WIFI_AUTH_PASSWORD ||
+      current.kind != NETWORK_SIDEBAR_WIFI_AUTH_PASSWORD ||
+      g_strcmp0(request->password_key_mgmt, current.password_key_mgmt) != 0 ||
+      request->saved_version_id != current.saved_version_id ||
+      nm_object_get_client(NM_OBJECT(request->device)) != actions->client ||
+      nm_object_get_client(NM_OBJECT(request->ap)) != actions->client ||
+      (request->saved != NULL &&
+       (nm_object_get_client(NM_OBJECT(request->saved)) != actions->client ||
+        !network_sidebar_wifi_profile_matches(request->device, request->ap,
+                                              request->saved)))) {
+    toast(actions, "Wi-Fi network or profile changed; try connecting again");
+    schedule_refresh(actions, 0);
+    return;
+  }
   const char *error = network_sidebar_wifi_password_error(password);
   if (error != NULL) {
     toast(actions, error);
     return;
   }
   if (request->saved != NULL)
-    update_saved_wifi_password(actions, request->device, request->ap,
-                               request->saved, request->password_key_mgmt,
-                               password);
+    update_saved_wifi_password(actions, request, password);
   else
     add_and_activate_wifi(actions, request->device, request->ap,
-                          request->password_key_mgmt, password);
+                          current.password_key_mgmt, password);
 }
 
 void network_sidebar_actions_connect_wifi(NetworkSidebarActions *actions,
