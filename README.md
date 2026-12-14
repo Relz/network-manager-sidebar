@@ -1,8 +1,14 @@
 # Network Manager Sidebar
 
-![Network Manager Sidebar demo showing the right-side NetworkManager panel](docs/demo.png)
+<p align="center">
+  <img src="data/dev.relz.NmSidebar.svg" alt="" width="256" height="256">
+</p>
 
 Native GTK4/libadwaita NetworkManager sidebar for Wayland desktops. Opens as a right-side panel from the CLI, app launchers, hotkeys, or Waybar.
+
+## Demo
+
+![Network Manager Sidebar demo showing the right-side NetworkManager panel](docs/demo.png)
 
 ## Features
 

@@ -86,6 +86,12 @@ contents:
       mode: 0644
       owner: root
       group: root
+  - src: ./package-root/usr/share/icons/hicolor/scalable/apps/dev.relz.NmSidebar.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/dev.relz.NmSidebar.svg
+    file_info:
+      mode: 0644
+      owner: root
+      group: root
 archlinux:
   packager: "Relz <relz0071@gmail.com>"
 overrides:

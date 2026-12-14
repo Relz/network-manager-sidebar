@@ -249,3 +249,11 @@ install_data(
   desktop_entry,
   install_dir: join_paths(get_option('datadir'), 'applications'),
 )
+install_data(
+  'data/dev.relz.NmSidebar.svg',
+  install_dir: join_paths(get_option('datadir'), 'icons', 'hicolor', 'scalable', 'apps'),
+)
+
+if find_program('gtk4-update-icon-cache', 'gtk-update-icon-cache', required: false).found()
+  import('gnome').post_install(gtk_update_icon_cache: true)
+endif

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>NetworkManager Sidebar</title>
+  <defs>
+    <linearGradient id="blue" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#2868b2"/>
+      <stop offset="100%" stop-color="#193f78"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="8" y="8" width="112" height="112" rx="25" fill="#122f5c"/>
+  <rect x="8" y="8" width="112" height="108" rx="25" fill="url(#blue)"/>
+
+  <g fill="none" stroke="#fff" stroke-width="8">
+    <path d="M64 30V50 M50 74L33 84 M78 74L95 84"/>
+    <circle cx="64" cy="66" r="16"/>
+  </g>
+  <g fill="#fff">
+    <circle cx="64" cy="30" r="9"/>
+    <circle cx="33" cy="84" r="9"/>
+    <circle cx="95" cy="84" r="9"/>
+  </g>
+</svg>
