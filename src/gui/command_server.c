@@ -410,11 +410,12 @@ static gpointer command_server_thread(gpointer user_data) {
         DispatchCommand *dispatch = g_new0(DispatchCommand, 1);
         guint source_id;
         dispatch->app = server->app;
-        dispatch->command = g_steal_pointer(&command);
+        /* The GUI may finish dispatch before this thread sends the reply. */
+        dispatch->command = g_strdup(command);
         dispatch->target_output_name = g_steal_pointer(&target_output_name);
         source_id = g_idle_add(dispatch_command_cb, dispatch);
         if (source_id != 0)
-          network_sidebar_send_success_response(conn, dispatch->command);
+          network_sidebar_send_success_response(conn, command);
         else {
           g_free(dispatch->command);
           g_free(dispatch->target_output_name);
