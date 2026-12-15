@@ -4,6 +4,7 @@
 #include "actions/wired_requests.h"
 #include "data/connection_state.h"
 #include "data/labels.h"
+#include "data/vpn_profiles.h"
 #include "data/wifi_auth.h"
 
 #include <string.h>
@@ -978,40 +979,10 @@ void network_sidebar_actions_connect_wifi(NetworkSidebarActions *actions,
   notify_connection(actions, NULL, &update);
 }
 
-static const char *
-vpn_base_active_connection_path(NetworkSidebarActions *actions) {
-  const GPtrArray *active_connections =
-      nm_client_get_active_connections(actions->client);
-  NMActiveConnection *fallback = NULL;
-  NMActiveConnection *default6 = NULL;
-
-  for (guint i = 0; active_connections != NULL && i < active_connections->len;
-       i++) {
-    NMActiveConnection *active =
-        g_ptr_array_index((GPtrArray *)active_connections, i);
-    const char *path = nm_object_get_path(NM_OBJECT(active));
-    if (nm_active_connection_get_vpn(active) ||
-        g_strcmp0(nm_active_connection_get_connection_type(active),
-                  NM_SETTING_VPN_SETTING_NAME) == 0 ||
-        nm_active_connection_get_state(active) !=
-            NM_ACTIVE_CONNECTION_STATE_ACTIVATED ||
-        path == NULL || *path == '\0')
-      continue;
-    if (fallback == NULL)
-      fallback = active;
-    if (nm_active_connection_get_default(active))
-      return path;
-    if (default6 == NULL && nm_active_connection_get_default6(active))
-      default6 = active;
-  }
-  if (default6 != NULL)
-    return nm_object_get_path(NM_OBJECT(default6));
-  return fallback != NULL ? nm_object_get_path(NM_OBJECT(fallback)) : NULL;
-}
-
 void network_sidebar_actions_activate_vpn_connection(
     NetworkSidebarActions *actions, NMRemoteConnection *connection) {
-  const char *base_path = vpn_base_active_connection_path(actions);
+  const char *base_path =
+      network_sidebar_vpn_base_connection_path(actions->client);
   g_autofree char *name =
       network_sidebar_connection_name(NM_CONNECTION(connection), "VPN");
 

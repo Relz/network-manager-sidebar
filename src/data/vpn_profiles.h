@@ -48,6 +48,8 @@ typedef struct {
   gboolean can_create_vpn;
 } NetworkSidebarVpnProfiles;
 
+/* Borrowed active-connection path for a plugin-based VPN, or NULL. */
+const char *network_sidebar_vpn_base_connection_path(NMClient *client);
 NetworkSidebarVpnProfiles *network_sidebar_vpn_profiles_load(NMClient *client);
 void network_sidebar_vpn_profiles_free(NetworkSidebarVpnProfiles *profiles);
 

@@ -39,21 +39,46 @@ static VpnPluginState vpn_plugin_state_load(void) {
   return state;
 }
 
-static gboolean vpn_has_base_connection(NMClient *client) {
+static gboolean has_only_loopback_devices(NMActiveConnection *active) {
+  const GPtrArray *devices = nm_active_connection_get_devices(active);
+
+  if (devices == NULL || devices->len == 0)
+    return FALSE;
+  for (guint i = 0; i < devices->len; i++) {
+    NMDevice *device = g_ptr_array_index(devices, i);
+    if (g_strcmp0(nm_device_get_iface(device), "lo") != 0)
+      return FALSE;
+  }
+  return TRUE;
+}
+
+const char *network_sidebar_vpn_base_connection_path(NMClient *client) {
   const GPtrArray *active_connections =
       nm_client_get_active_connections(client);
+  const char *fallback = NULL;
+  const char *default6 = NULL;
+
   for (guint i = 0; active_connections != NULL && i < active_connections->len;
        i++) {
-    NMActiveConnection *active =
-        g_ptr_array_index((GPtrArray *)active_connections, i);
-    if (!nm_active_connection_get_vpn(active) &&
-        g_strcmp0(nm_active_connection_get_connection_type(active),
-                  NM_SETTING_VPN_SETTING_NAME) != 0 &&
-        nm_active_connection_get_state(active) ==
-            NM_ACTIVE_CONNECTION_STATE_ACTIVATED)
-      return TRUE;
+    NMActiveConnection *active = g_ptr_array_index(active_connections, i);
+    const char *type = nm_active_connection_get_connection_type(active);
+    const char *path = nm_object_get_path(NM_OBJECT(active));
+
+    if (path == NULL || *path == '\0' ||
+        nm_active_connection_get_state(active) !=
+            NM_ACTIVE_CONNECTION_STATE_ACTIVATED ||
+        nm_active_connection_get_vpn(active) ||
+        g_strcmp0(type, NM_SETTING_VPN_SETTING_NAME) == 0 ||
+        g_strcmp0(type, "loopback") == 0 || has_only_loopback_devices(active))
+      continue;
+    if (nm_active_connection_get_default(active))
+      return path;
+    if (default6 == NULL && nm_active_connection_get_default6(active))
+      default6 = path;
+    if (fallback == NULL)
+      fallback = path;
   }
-  return FALSE;
+  return default6 != NULL ? default6 : fallback;
 }
 
 static NetworkSidebarVpnPluginStatus
@@ -163,7 +188,8 @@ NetworkSidebarVpnProfiles *network_sidebar_vpn_profiles_load(NMClient *client) {
       g_ptr_array_new_with_free_func(g_object_unref);
   VpnPluginState plugin_state = vpn_plugin_state_load();
   gboolean networking_enabled = nm_client_networking_get_enabled(client);
-  gboolean has_base_connection = vpn_has_base_connection(client);
+  gboolean has_base_connection =
+      network_sidebar_vpn_base_connection_path(client) != NULL;
   NetworkSidebarVpnProfiles *snapshot = g_new0(NetworkSidebarVpnProfiles, 1);
 
   snapshot->profiles = g_ptr_array_new_with_free_func(vpn_profile_free);
