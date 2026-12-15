@@ -22,7 +22,6 @@ layer_shell_dep = dependency('gtk4-layer-shell-0')
 polkit_dep = dependency('polkit-gobject-1')
 json_dep = dependency('json-glib-1.0', version: '>= 1.6')
 threads_dep = dependency('threads')
-systemd_dep = dependency('systemd', required: systemd_opt)
 src_include = include_directories('src')
 
 source_root = meson.project_source_root()
@@ -225,28 +224,32 @@ install_data(
   install_dir: join_paths(get_option('datadir'), 'nm-sidebar'),
 )
 
-install_configuration = configuration_data()
-install_configuration.set('BINDIR', join_paths(get_option('prefix'), get_option('bindir')))
+# Both Exec fields use double-quoted arguments and reserve % for specifiers.
+bindir = join_paths(get_option('prefix'), get_option('bindir'))
+quoted_bindir = bindir.replace('\\', '\\\\').replace('"', '\\"').replace('%', '%%')
 
-if (systemd_dep.found())
-  systemd_service = configure_file(
+# The service is just a template. Only auto-detection needs systemd.pc.
+install_systemd = systemd_opt.enabled()
+if systemd_opt.auto()
+  install_systemd = dependency('systemd', required: false).found()
+endif
+if install_systemd
+  # Per-user installations are discovered via XDG_DATA_HOME/systemd/user.
+  unit_base = get_option('prefix') == '/usr' ? 'lib' : get_option('datadir')
+  configure_file(
     input: 'data/nm-sidebar.service.in',
     output: 'nm-sidebar.service',
-    configuration: install_configuration
-  )
-  install_data(
-    systemd_service,
-    install_dir: systemd_dep.get_variable(pkgconfig: 'systemduserunitdir'),
+    configuration: {'BINDIR': quoted_bindir},
+    install_dir: join_paths(unit_base, 'systemd', 'user'),
   )
 endif
 
-desktop_entry = configure_file(
+# Desktop entries decode key-file escapes before parsing the command line.
+desktop_bindir = quoted_bindir.replace('$', '\\$').replace('`', '\\`').replace('\\', '\\\\')
+configure_file(
   input: 'data/dev.relz.NmSidebar.desktop.in',
   output: 'dev.relz.NmSidebar.desktop',
-  configuration: install_configuration,
-)
-install_data(
-  desktop_entry,
+  configuration: {'BINDIR': desktop_bindir},
   install_dir: join_paths(get_option('datadir'), 'applications'),
 )
 install_data(

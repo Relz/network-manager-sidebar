@@ -14,52 +14,11 @@ vendor: nm-sidebar
 homepage: "${PACKAGE_HOMEPAGE}"
 license: GPL-3.0-or-later
 contents:
-  - src: ./package-root/usr/bin/nm-sidebar
-    dst: /usr/bin/nm-sidebar
+  # Use a clean Meson DESTDIR. Keep its paths and modes, including
+  # /usr/lib/systemd/user/nm-sidebar.service only when installed.
+  - src: ./package-root/usr
+    dst: /usr
     file_info:
-      mode: 0755
-      owner: root
-      group: root
-  - src: ./package-root/usr/libexec/nm-sidebar/nm-sidebar-gui
-    dst: /usr/libexec/nm-sidebar/nm-sidebar-gui
-    file_info:
-      mode: 0755
-      owner: root
-      group: root
-  - src: ./package-root/usr/libexec/nm-sidebar/nm-sidebar-awg-helper
-    dst: /usr/libexec/nm-sidebar/nm-sidebar-awg-helper
-    file_info:
-      mode: 0755
-      owner: root
-      group: root
-  - src: ./package-root/usr/libexec/nm-sidebar/nm-sidebar-awg-service
-    dst: /usr/libexec/nm-sidebar/nm-sidebar-awg-service
-    file_info:
-      mode: 0755
-      owner: root
-      group: root
-  - src: ./package-root/usr/share/polkit-1/actions/dev.relz.NmSidebar.amneziawg.policy
-    dst: /usr/share/polkit-1/actions/dev.relz.NmSidebar.amneziawg.policy
-    file_info:
-      mode: 0644
-      owner: root
-      group: root
-  - src: ./package-root/usr/share/dbus-1/system-services/dev.relz.NmSidebar.AmneziaWG.service
-    dst: /usr/share/dbus-1/system-services/dev.relz.NmSidebar.AmneziaWG.service
-    file_info:
-      mode: 0644
-      owner: root
-      group: root
-  - src: ./package-root/usr/share/dbus-1/system.d/dev.relz.NmSidebar.AmneziaWG.conf
-    dst: /usr/share/dbus-1/system.d/dev.relz.NmSidebar.AmneziaWG.conf
-    file_info:
-      mode: 0644
-      owner: root
-      group: root
-  - src: ./package-root/usr/share/nm-sidebar/nm-sidebar.css
-    dst: /usr/share/nm-sidebar/nm-sidebar.css
-    file_info:
-      mode: 0644
       owner: root
       group: root
   - src: ./README.md
@@ -74,30 +33,14 @@ contents:
       mode: 0644
       owner: root
       group: root
-  - src: ./package-root/usr/lib/systemd/user/nm-sidebar.service
-    dst: /usr/lib/systemd/user/nm-sidebar.service
-    file_info:
-      mode: 0644
-      owner: root
-      group: root
-  - src: ./package-root/usr/share/applications/dev.relz.NmSidebar.desktop
-    dst: /usr/share/applications/dev.relz.NmSidebar.desktop
-    file_info:
-      mode: 0644
-      owner: root
-      group: root
-  - src: ./package-root/usr/share/icons/hicolor/scalable/apps/dev.relz.NmSidebar.svg
-    dst: /usr/share/icons/hicolor/scalable/apps/dev.relz.NmSidebar.svg
-    file_info:
-      mode: 0644
-      owner: root
-      group: root
 archlinux:
   packager: "Relz <relz0071@gmail.com>"
 overrides:
   # WireGuard import needs editor 1.32+ built against libnm 1.40+;
   # upgrading runtime libnm alone cannot enable an omitted import path.
   deb:
+    suggests:
+      - systemd
     depends:
       - libglib2.0-0 (>= 2.68)
       - libjson-glib-1.0-0 (>= 1.6)
@@ -111,6 +54,8 @@ overrides:
       - polkitd
       - dbus
   rpm:
+    suggests:
+      - systemd
     depends:
       - glib2 >= 2.68
       - json-glib >= 1.6
@@ -124,6 +69,8 @@ overrides:
       - polkit
       - dbus
   archlinux:
+    suggests:
+      - "systemd: optional sidebar user service"
     depends:
       - glib2>=2.68
       - json-glib>=1.6
@@ -135,6 +82,7 @@ overrides:
       - polkit
       - dbus
   apk:
+    # Alpine uses OpenRC; the CLI and launcher work without systemd.
     depends:
       - glib>=2.68
       - json-glib>=1.6

@@ -3,13 +3,18 @@ Description=NetworkManager sidebar for Wayland desktops
 Documentation=https://github.com/Relz/network-manager-sidebar
 PartOf=graphical-session.target
 After=graphical-session.target
+StartLimitIntervalSec=60s
+StartLimitBurst=10
 
 [Service]
-Type=simple
-ExecCondition=/bin/sh -c '[ -n "$WAYLAND_DISPLAY" ]'
-ExecStart=@BINDIR@/nm-sidebar --background
-Restart=on-abnormal
+Type=notify
+Environment=NM_SIDEBAR_SYSTEMD_SERVICE=1
+ExecStart="@BINDIR@/nm-sidebar" --background
+# Each attempt gets a fresh copy of the session environment.
+Restart=on-failure
+RestartSec=3s
+# An existing, independently started sidebar needs user intervention.
+RestartPreventExitStatus=2
 
 [Install]
 WantedBy=graphical-session.target
-

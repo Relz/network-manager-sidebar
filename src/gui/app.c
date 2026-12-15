@@ -22,7 +22,10 @@
 
 #include <NetworkManager.h>
 #include <adwaita.h>
+#include <gio/gunixsocketaddress.h>
+#include <glib-unix.h>
 #include <gtk/gtk.h>
+#include <signal.h>
 #include <stdio.h>
 
 #define NETWORK_SIDEBAR_SCROLL_RESTORE_ATTEMPTS 8
@@ -69,6 +72,7 @@ struct _NetworkSidebarGuiApp {
   gboolean refresh_visible_only;
   guint signal_refresh_source;
   guint periodic_refresh_source;
+  guint sigterm_source;
   GPtrArray *refresh_signal_handlers;
   guint external_interaction_owners;
   gboolean sidebar_requested_visible;
@@ -87,6 +91,7 @@ static int on_command_line(GApplication *application,
                            GApplicationCommandLine *command_line,
                            gpointer user_data);
 static void on_shutdown(GApplication *application, gpointer user_data);
+static void fail_runtime(NetworkSidebarGuiApp *self, const char *message);
 static gboolean prepare_runtime(NetworkSidebarGuiApp *self);
 static gboolean ensure_nm_client(NetworkSidebarGuiApp *self);
 static gboolean ensure_window(NetworkSidebarGuiApp *self);
@@ -209,13 +214,56 @@ target_output_name_from_command_line(GApplicationCommandLine *command_line) {
   return NULL;
 }
 
+static gboolean quit_service(gpointer user_data) {
+  g_application_quit(G_APPLICATION(user_data));
+  return G_SOURCE_CONTINUE;
+}
+
+/* Only the process that has finished binding the command socket is ready.
+ * Use the notification protocol directly so normal launches need no libsystemd.
+ */
+static gboolean notify_service_ready(GError **error) {
+  const char *path = g_getenv("NOTIFY_SOCKET");
+  g_autoptr(GSocketAddress) address = NULL;
+  g_autoptr(GSocket) socket = NULL;
+  static const char ready[] = "READY=1";
+
+  if (path == NULL || (*path != '/' && *path != '@') || path[1] == '\0') {
+    g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT,
+                        "missing or invalid systemd NOTIFY_SOCKET");
+    return FALSE;
+  }
+  if (*path == '@')
+    address = g_unix_socket_address_new_with_type(
+        path + 1, -1, G_UNIX_SOCKET_ADDRESS_ABSTRACT);
+  else
+    address = g_unix_socket_address_new(path);
+  socket = g_socket_new(G_SOCKET_FAMILY_UNIX, G_SOCKET_TYPE_DATAGRAM,
+                        G_SOCKET_PROTOCOL_DEFAULT, error);
+  if (socket == NULL)
+    return FALSE;
+  g_socket_set_blocking(socket, FALSE);
+  return g_socket_send_to(socket, address, ready, sizeof(ready) - 1, NULL,
+                          error) >= 0;
+}
+
 static int handle_application_command(NetworkSidebarGuiApp *self,
                                       const char *command, gboolean is_remote) {
   if (g_strcmp0(command, NETWORK_SIDEBAR_COMMAND_BACKGROUND) == 0) {
     if (is_remote)
-      ensure_command_server(self, TRUE);
-    else
-      prepare_runtime(self);
+      return ensure_command_server(self, TRUE) ? 0 : 1;
+    if (!prepare_runtime(self))
+      return 1;
+    if (g_getenv(NETWORK_SIDEBAR_SERVICE_ENV) != NULL) {
+      g_autoptr(GError) error = NULL;
+
+      self->sigterm_source =
+          g_unix_signal_add(SIGTERM, quit_service, self->application);
+      if (!notify_service_ready(&error)) {
+        fail_runtime(self, error->message);
+        return 1;
+      }
+    }
     return 0;
   }
   if (g_strcmp0(command, NETWORK_SIDEBAR_COMMAND_HIDE) == 0) {
@@ -288,6 +336,8 @@ static void on_shutdown(GApplication *application, gpointer user_data) {
   (void)application;
 
   self->shutting_down = TRUE;
+  if (self->sigterm_source != 0)
+    g_source_remove(self->sigterm_source);
   self->deferred_restore_owners = 0;
   if (self->profile_editor_presenter != NULL)
     network_sidebar_profile_editor_presenter_stop(

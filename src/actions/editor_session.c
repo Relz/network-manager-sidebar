@@ -1,5 +1,7 @@
 #include "actions/editor_session.h"
 
+#include "core/config.h"
+
 #include <string.h>
 #include <unistd.h>
 
@@ -81,6 +83,8 @@ static char **child_process_env(void) {
   env = g_environ_unsetenv(env, "NM_SIDEBAR_LAYER_SHELL_PRELOAD");
   if (preload != NULL && strstr(preload, "libgtk4-layer-shell.so") != NULL)
     env = g_environ_unsetenv(env, "LD_PRELOAD");
+  env = g_environ_unsetenv(env, NETWORK_SIDEBAR_SERVICE_ENV);
+  env = g_environ_unsetenv(env, "NOTIFY_SOCKET");
   return env;
 }
 

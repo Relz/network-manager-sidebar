@@ -6,6 +6,7 @@
 #define NETWORK_SIDEBAR_AMNEZIAWG_ACTION_ID                                    \
   NETWORK_SIDEBAR_APP_ID ".manage-amneziawg"
 #define NETWORK_SIDEBAR_SOCKET_NAME "nm-sidebar.sock"
+#define NETWORK_SIDEBAR_SERVICE_ENV "NM_SIDEBAR_SYSTEMD_SERVICE"
 #define NETWORK_SIDEBAR_WIDTH 440
 #define NETWORK_SIDEBAR_LAYER_SHELL_REQUIRED_MESSAGE                           \
   "Gtk4LayerShell support is required to show nm-sidebar"

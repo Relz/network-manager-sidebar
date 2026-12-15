@@ -45,7 +45,7 @@ nm-sidebar --background   # Start hidden if not already running
 nm-sidebar --help         # Show available options
 ```
 
-`--toggle`, `--show`, and `--background` start the app if needed. Other control commands require a running instance. Add `nm-sidebar --background` to your session startup to preload the app.
+`--toggle`, `--show`, and `--background` start the app if needed. Other control commands require a running instance. To preload the sidebar, **choose one**: add `nm-sidebar --background` to your compositor's startup commands or use the systemd user service below.
 
 ### Waybar and monitors
 
@@ -61,16 +61,21 @@ Waybar's `WAYBAR_OUTPUT_NAME` selects the output automatically. Override it with
 
 ### systemd user service
 
-A systemd user service exists that will be optionally installed if systemd is detected on your system. You may disable this explicitly by passing `-Dsystemd=disabled` your meson options.
-An additional requirement is that your session must have the `WAYLAND_DISPLAY` environment exported to systemd. See your compositor's documentation for how to do this.
+The optional service starts the sidebar hidden. Stopping or restarting the service can also close the connection editor if the sidebar launched it.
 
-Running the service will start `nm-sidebar` in `--background` mode:
-```shell
-# Equivalent to nm-sidebar --background
-systemctl --user start nm-sidebar.service
+Before switching, remove any existing `nm-sidebar --background` startup command. If the sidebar is running, quit it with `nm-sidebar --quit`. The service will report a conflict if another instance already owns the sidebar.
 
-# Or, enable it to start when you log in
+If `systemctl --user is-active graphical-session.target` reports `active` and your compositor exports `WAYLAND_DISPLAY` to the user manager, enable the service for this session and future logins:
+
+```sh
 systemctl --user enable --now nm-sidebar.service
+```
+
+The service retries for about 30 seconds if the display is late. If your compositor doesn't start `graphical-session.target` or export the display, run these commands in order from its Wayland startup hook instead:
+
+```sh
+systemctl --user import-environment WAYLAND_DISPLAY
+systemctl --user start nm-sidebar.service
 ```
 
 ### Custom styles

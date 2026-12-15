@@ -38,8 +38,7 @@ jobs:
             libnm-dev \
             libpolkit-gobject-1-dev \
             libgraphene-1.0-dev \
-            libgtk4-layer-shell-dev \
-            systemd-dev
+            libgtk4-layer-shell-dev
 
       - name: Sync Meson version from tag
         env:
@@ -51,6 +50,23 @@ jobs:
           meson setup build --prefix=/usr --libdir=lib --buildtype=release -Dsystemd=enabled
           meson compile -C build
           DESTDIR="${PWD}/package-root" meson install -C build
+
+      - name: Check release files and permissions
+        run: |
+          find package-root/usr ! -type d -printf '%m %P\n' | LC_ALL=C sort > staged-files
+          diff -u - staged-files <<'EOF'
+          644 lib/systemd/user/nm-sidebar.service
+          644 share/applications/dev.relz.NmSidebar.desktop
+          644 share/dbus-1/system-services/dev.relz.NmSidebar.AmneziaWG.service
+          644 share/dbus-1/system.d/dev.relz.NmSidebar.AmneziaWG.conf
+          644 share/icons/hicolor/scalable/apps/dev.relz.NmSidebar.svg
+          644 share/nm-sidebar/nm-sidebar.css
+          644 share/polkit-1/actions/dev.relz.NmSidebar.amneziawg.policy
+          755 bin/nm-sidebar
+          755 libexec/nm-sidebar/nm-sidebar-awg-helper
+          755 libexec/nm-sidebar/nm-sidebar-awg-service
+          755 libexec/nm-sidebar/nm-sidebar-gui
+          EOF
 
       - name: Set up Go
         uses: actions/setup-go@v6

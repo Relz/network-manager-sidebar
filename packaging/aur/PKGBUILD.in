@@ -19,6 +19,7 @@ depends=(
   'polkit'
   'dbus'
 )
+optdepends=('systemd: optional sidebar user service')
 makedepends=(
   'meson'
   'ninja'
@@ -40,6 +41,7 @@ build() {
     --prefix=/usr \
     --libdir=lib \
     --libexecdir=libexec \
+    -Dsystemd=enabled \
     --buildtype=plain
   meson compile -C "$build_dir"
 }

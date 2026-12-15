@@ -2,8 +2,7 @@
 Type=Application
 Name=NetworkManager Sidebar
 Comment=NetworkManager sidebar for Wayland desktops
-Exec=@BINDIR@/nm-sidebar --show
+Exec="@BINDIR@/nm-sidebar" --show
 Icon=dev.relz.NmSidebar
 Terminal=false
 Categories=Network;
-

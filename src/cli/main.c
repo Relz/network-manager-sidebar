@@ -40,6 +40,9 @@ int main(int argc, char **argv) {
   target_output_name = network_sidebar_target_output_from_environment();
 
   if (g_strcmp0(args.command, NETWORK_SIDEBAR_COMMAND_BACKGROUND) == 0) {
+    gboolean service = g_getenv(NETWORK_SIDEBAR_SERVICE_ENV) != NULL;
+    const char *display = g_getenv("WAYLAND_DISPLAY");
+
     status = network_sidebar_send_command(NETWORK_SIDEBAR_COMMAND_PING, NULL,
                                           &error);
     if (error != NULL) {
@@ -49,12 +52,23 @@ int main(int argc, char **argv) {
     }
     if (status == NETWORK_SIDEBAR_IPC_COMMAND_ACKNOWLEDGED) {
       network_sidebar_cli_args_clear(&args);
+      if (service) {
+        g_printerr("nm-sidebar: another instance is running; use nm-sidebar "
+                   "--quit before starting nm-sidebar.service\n");
+        return 2;
+      }
       return 0;
     }
     if (status == NETWORK_SIDEBAR_IPC_COMMAND_DELIVERED) {
       int result = report_unacknowledged_command(args.command);
       network_sidebar_cli_args_clear(&args);
       return result;
+    }
+    if (service && (display == NULL || *display == '\0')) {
+      g_printerr("nm-sidebar: WAYLAND_DISPLAY is missing from the systemd "
+                 "user environment\n");
+      network_sidebar_cli_args_clear(&args);
+      return 1;
     }
   } else if (network_sidebar_command_is_ipc_only(args.command)) {
     status =
