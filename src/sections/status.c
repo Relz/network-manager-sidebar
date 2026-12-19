@@ -32,8 +32,8 @@ static GtkWidget *wired_row(NetworkSidebarActions *actions,
           ? network_sidebar_active_connection_name(port->active, "Ethernet")
           : network_sidebar_connection_name(
                 NM_CONNECTION(port->display_profile), "Ethernet");
-  g_autofree char *subtitle = NULL;
-  const char *status = NULL;
+  const char *detail = NULL;
+  GtkAccessibleState detail_state = GTK_ACCESSIBLE_STATE_DISABLED;
   NetworkSidebarWiredState displayed = port->state;
   NetworkSidebarRowState style = NETWORK_SIDEBAR_ROW_STATE_NONE;
   GtkWidget *row;
@@ -50,26 +50,40 @@ static GtkWidget *wired_row(NetworkSidebarActions *actions,
     break;
   case NETWORK_SIDEBAR_WIRED_DISCONNECTED:
     if (port->profile_busy)
-      status = "Disconnected (profile in use)";
+      detail = "Disconnected (profile in use)";
     style = NETWORK_SIDEBAR_ROW_STATE_DISCONNECTED;
     break;
   case NETWORK_SIDEBAR_WIRED_CONNECTING:
-    status = "Connecting…";
+  case NETWORK_SIDEBAR_WIRED_DISCONNECTING:
+    detail = displayed == NETWORK_SIDEBAR_WIRED_CONNECTING ? "Connecting…"
+                                                           : "Disconnecting…";
+    detail_state = GTK_ACCESSIBLE_STATE_BUSY;
     style = NETWORK_SIDEBAR_ROW_STATE_CONNECTING;
     break;
-  case NETWORK_SIDEBAR_WIRED_DISCONNECTING:
-    status = "Disconnecting…";
-    break;
   default:
-    status = "Unavailable";
+    detail = "Unavailable";
     break;
   }
 
-  subtitle = status != NULL ? g_strdup_printf("%s - %s", iface, status)
-                            : g_steal_pointer(&iface);
-  row = network_sidebar_action_row(title, subtitle, "network-wired-symbolic");
+  row = network_sidebar_action_row(title, iface, "network-wired-symbolic");
   adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
   network_sidebar_apply_row_state(row, style);
+  if (detail != NULL) {
+    GtkAccessible *accessible = GTK_ACCESSIBLE(row);
+    g_autofree char *description = g_strdup_printf("%s - %s", iface, detail);
+    if (detail_state == GTK_ACCESSIBLE_STATE_DISABLED) {
+      /* Keep the non-activatable row hoverable so its tooltip can be read. */
+      gtk_widget_add_css_class(row, "dim-label");
+      gtk_widget_set_tooltip_text(row, detail);
+    }
+    /* AdwActionRow normally takes its accessible description from the subtitle.
+     */
+    gtk_accessible_reset_relation(accessible,
+                                  GTK_ACCESSIBLE_RELATION_DESCRIBED_BY);
+    gtk_accessible_update_property(
+        accessible, GTK_ACCESSIBLE_PROPERTY_DESCRIPTION, description, -1);
+    gtk_accessible_update_state(accessible, detail_state, TRUE, -1);
+  }
   gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row),
                                    port->target.action !=
                                        NETWORK_SIDEBAR_CONNECTION_ACTION_NONE);
