@@ -50,3 +50,41 @@ jobs:
 
       - name: Check CLI without a graphical session
         run: build/nm-sidebar --help
+
+      - name: Set up functional tests
+        run: |
+          meson compile -C build nm-sidebar-bdd nm-sidebar-awg-bdd
+          apt-get install -y --no-install-recommends \
+            at-spi2-core \
+            ca-certificates \
+            dbus-daemon \
+            fonts-dejavu-core \
+            grim \
+            python3-dbusmock \
+            python3-venv \
+            sway
+          useradd --create-home bdd
+          install -d -o bdd build/bdd-venv build/bdd-results
+          runuser -u bdd -- python3 -m venv --system-site-packages build/bdd-venv
+          runuser -u bdd -- build/bdd-venv/bin/python -m pip install \
+            --timeout 60 --resume-retries 3 -r tests/functional/requirements.txt
+
+      - name: Validate all BDD specifications
+        run: |
+          runuser -u bdd -- build/bdd-venv/bin/python -m pytest \
+            -p no:cacheprovider --collect-only -q tests/functional/specs.py
+
+      - name: Run functional tests on headless Wayland
+        timeout-minutes: 5
+        run: |
+          runuser -u bdd -- build/bdd-venv/bin/python -m pytest \
+            -p no:cacheprovider -v tests/functional --require-all-scenarios \
+            --junitxml=build/bdd-results/junit.xml
+
+      - name: Upload functional test reports and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: bdd-results
+          path: build/bdd-results/
+          if-no-files-found: ignore

@@ -125,7 +125,9 @@ executable(
   install_dir: get_option('bindir'),
 )
 
-executable(
+gui_deps = [glib_dep, gio_dep, gtk_dep, adw_dep, nm_dep, layer_shell_dep, polkit_dep]
+gui_libs = [amneziawg_controller_lib, amneziawg_messages_lib]
+gui = executable(
   'nm-sidebar-gui',
   [
     'src/gui/activation_messages.c',
@@ -141,40 +143,48 @@ executable(
     'src/gui/styles.c',
     'src/gui/wifi_auth_presenter.c',
   ] + core_sources + data_sources + action_sources + section_sources + amneziawg_gui_sources,
-  dependencies: [glib_dep, gio_dep, gtk_dep, adw_dep, nm_dep, layer_shell_dep, polkit_dep],
-  link_with: [amneziawg_controller_lib, amneziawg_messages_lib],
+  dependencies: gui_deps,
+  link_with: gui_libs,
   c_args: native_args,
   include_directories: src_include,
   install: true,
   install_dir: join_paths(get_option('libexecdir'), 'nm-sidebar'),
 )
 
-executable(
+awg_operation_sources = [
+  'src/helper/amneziawg_helper_profiles.c',
+  'src/helper/amneziawg_helper_remove.c',
+  'src/helper/amneziawg_helper_session.c',
+  'src/helper/amneziawg_helper_switch.c',
+  'src/helper/amneziawg_helper_tunnel.c',
+  'src/helper/amneziawg_helper_util.c',
+  'src/helper/amneziawg_process.c',
+  'src/helper/amneziawg_quick_config.c',
+  'src/amneziawg/profile_report.c',
+  'src/amneziawg/runtime_journal.c',
+] + amneziawg_sources + amneziawg_config_sources
+
+awg_helper = executable(
   'nm-sidebar-awg-helper',
   [
     'src/helper/amneziawg_helper.c',
-    'src/helper/amneziawg_helper_profiles.c',
-    'src/helper/amneziawg_helper_remove.c',
     'src/helper/amneziawg_helper_quick.c',
-    'src/helper/amneziawg_quick_config.c',
     'src/helper/amneziawg_quick_diagnostics.c',
-    'src/helper/amneziawg_helper_session.c',
     'src/helper/amneziawg_helper_storage.c',
-    'src/helper/amneziawg_helper_switch.c',
-    'src/helper/amneziawg_helper_tunnel.c',
-    'src/helper/amneziawg_helper_util.c',
     'src/helper/amneziawg_dns.c',
     'src/helper/amneziawg_firewall.c',
     'src/helper/amneziawg_tool.c',
-    'src/helper/amneziawg_process.c',
     'src/helper/amneziawg_subprocess.c',
-    'src/amneziawg/profile_report.c',
-  ] + amneziawg_sources + amneziawg_runtime_sources + amneziawg_config_sources,
+    'src/amneziawg/link_identity.c',
+  ] + awg_operation_sources,
   dependencies: [glib_dep, gio_dep, threads_dep, json_dep],
   include_directories: src_include,
   install: true,
   install_dir: join_paths(get_option('libexecdir'), 'nm-sidebar'),
 )
+
+awg_operation_objects = awg_helper.extract_objects(awg_operation_sources)
+subdir('tests/functional')
 
 executable(
   'nm-sidebar-awg-service',

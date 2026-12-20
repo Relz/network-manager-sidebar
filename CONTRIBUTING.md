@@ -11,11 +11,23 @@ From the repository root:
 meson setup build --prefix=/usr --libdir=lib --buildtype=debugoptimized  # first time only
 ninja -C build clang-format-check
 meson compile -C build
+```
+
+The [functional tests](#running-tests) use the build directly. To try the
+sidebar on your desktop, install it and stop the old instance:
+
+```sh
 sudo meson install -C build
 nm-sidebar --quit  # stop the old nm-sidebar-gui; “no running instance” is OK
 ```
 
 Launch the updated sidebar as usual, or run `nm-sidebar --show`.
+
+## Running tests
+
+See [Running functional tests](tests/functional/RUNNING.md) for dependencies,
+how to validate the [behavior specifications](features/), and how to run the
+full suite or select scenarios by tag.
 
 ## Issues and pull requests
 

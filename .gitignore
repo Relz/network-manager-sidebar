@@ -2,3 +2,5 @@ build/
 build-*/
 package-root/
 dist/
+__pycache__/
+.pytest_cache/

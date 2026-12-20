@@ -1,3 +1,5 @@
-# Only application C sources and headers; exclude build and packaging output.
+# Application and test C sources and headers; exclude build and packaging output.
 src/**/*.c
 src/**/*.h
+tests/functional/drivers/*.c
+tests/functional/drivers/*.h

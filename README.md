@@ -127,6 +127,8 @@ AmneziaWG behavior and limitations:
 
 For source builds, local checks, and pull requests, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+See the [behavior specifications](features/) for acceptance criteria, integration checks, and UI scenarios.
+
 ## License
 
 GNU General Public License v3.0 or later. See [LICENSE](LICENSE).
