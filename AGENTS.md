@@ -36,7 +36,8 @@
 ## Build And Packaging
 
 - Configure the local development build once with `meson setup build --prefix=/usr --libdir=lib --buildtype=debugoptimized`.
-- Focused native check after C or Meson edits: `meson compile -C build && sudo meson install -C build && nm-sidebar --help`.
+- For specifications in [features/](features/), headless functional tests, and test driver changes, follow [tests/functional/RUNNING.md](tests/functional/RUNNING.md).
+- Focused native check after C or Meson edits outside `tests/functional/`: `meson compile -C build && sudo meson install -C build && nm-sidebar --help`.
 - Wayland smoke test when a graphical session exists: `(nm-sidebar --show & pid=$!; sleep 2; nm-sidebar --quit; wait "$pid")`.
 - `.github/workflows/build-packages.yml` runs only on `v*.*.*` tag pushes, rewrites the Meson project version from the tag, builds Meson artifacts, then uses nFPM for `.deb`, `.rpm`, `.pkg.tar.zst`, and `.apk`; AUR metadata publishes only when `AUR_SSH_PRIVATE_KEY` is configured.
 - Packages install `/usr/bin/nm-sidebar`, the GUI and AmneziaWG helpers under `/usr/libexec/nm-sidebar/`, and application/D-Bus/polkit data under `/usr/share/`; packaged files must be covered by both Meson install rules and `packaging/nfpm.yaml`.
