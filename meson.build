@@ -1,7 +1,7 @@
 project(
   'nm-sidebar',
   'c',
-  version: '1.4.0+dev',
+  version: '1.5.0',
   meson_version: '>=1.1',
   license: 'GPL-3.0-or-later',
   license_files: ['LICENSE'],
