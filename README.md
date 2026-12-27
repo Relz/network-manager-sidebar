@@ -33,6 +33,33 @@ Requires a Wayland compositor with layer-shell support and these dependencies:
 
 For AmneziaWG, follow the [additional setup below](#amneziawg).
 
+### Nix
+
+With [Nix](https://nixos.org/download/) and flakes enabled, run from a checkout:
+
+```sh
+nix build
+nix run . -- --show
+```
+
+The host provides NetworkManager, system D-Bus, polkit, and a layer-shell Wayland session. See [VPN plugins](docs/nix.md#vpn-plugins) and [AmneziaWG setup](docs/nix.md#amneziawg).
+
+### NixOS
+
+With a `nm-sidebar` flake input pointing to `github:Relz/network-manager-sidebar` and `inputs` passed through `specialArgs`, add to your NixOS configuration:
+
+```nix
+{ inputs, ... }:
+{
+  imports = [ inputs.nm-sidebar.nixosModules.default ];
+
+  networking.networkmanager.enable = true;
+  programs.nm-sidebar.enable = true;
+}
+```
+
+The module uses your system's nixpkgs and enables polkit. See [flake configuration and rebuild instructions](docs/nix.md#nixos).
+
 ## Usage
 
 ```sh
@@ -94,7 +121,7 @@ WireGuard requires kernel support but works without VPN plugins, `wg-quick`, or 
 
 ## AmneziaWG
 
-Install `awg-quick` separately to use AmneziaWG. It must be in `/usr/bin`, `/usr/sbin`, `/bin`, or `/sbin`; copies under `/usr/local` are not used. Profiles with `DNS=` need `systemd-resolved` or a supported `resolvconf` installation. Firewall inspection also requires tools for the relevant backends: `nft`, `iptables-save`, and/or `ip6tables-save`.
+For conventional packages, install `awg-quick` separately to use AmneziaWG. It must be in `/usr/bin`, `/usr/sbin`, `/bin`, or `/sbin`; copies under `/usr/local` are not used. Profiles with `DNS=` need `systemd-resolved` or a supported `resolvconf` installation. Firewall inspection also requires tools for the relevant backends: `nft`, `iptables-save`, and/or `ip6tables-save`. For Nix and NixOS, see [AmneziaWG setup](docs/nix.md#amneziawg).
 
 Access is denied by default, so the AmneziaWG section stays hidden until a local polkit rule grants access. The app does not prompt for an administrator password.
 
@@ -124,6 +151,8 @@ AmneziaWG behavior and limitations:
 - Tunnels are not configured to start automatically at boot.
 
 ## Development
+
+With Nix, follow the [development instructions](docs/nix.md#development).
 
 For source builds, local checks, and pull requests, see [CONTRIBUTING.md](CONTRIBUTING.md).
 

@@ -98,6 +98,19 @@ Feature: Safely manage privileged AmneziaWG tunnels
     And both saved profiles are retained
 
   @critical @AWG_03
+  Scenario: Preserve the current tunnel when the target fails preflight checks
+    Given the test user is authorized to manage AmneziaWG
+    And "previous-awg" is an active sidebar-managed tunnel with a saved profile
+    And "target-awg" requires DNS but no supported DNS backend is available
+    And no other sidebar-managed tunnels are active
+    And the connect action for "target-awg" is available
+    When I connect "target-awg" in the sidebar
+    Then the sidebar eventually explains that tunnel DNS is unavailable
+    And "previous-awg" remains active with its runtime resources unchanged
+    And "target-awg" remains inactive without runtime resources
+    And both saved profiles are retained
+
+  @critical @AWG_03
   Scenario: Report a failed switch without reconnecting the previous tunnel
     Given the test user is authorized to manage AmneziaWG
     And "previous-awg" is an active sidebar-managed tunnel with a saved profile

@@ -86,9 +86,20 @@ AwgQuickResult awg_helper_quick_run(const char *command, const char *path,
   (void)deadline;
   AwgQuickResult result = {.execution = AWG_QUICK_MAY_HAVE_RUN};
   if (g_str_equal(command, "strip")) {
-    /* Fixture files contain protocol settings only. */
-    if (!g_file_get_contents(path + 1, (char **)output, length, NULL))
+    g_autofree char *contents = NULL;
+    if (!g_file_get_contents(path + 1, &contents, NULL, NULL)) {
       result.status = NETWORK_SIDEBAR_AMNEZIAWG_HELPER_INPUT_FAILED;
+      return result;
+    }
+    /* DNS is the only awg-quick directive used by the fixtures. */
+    g_auto(GStrv) lines = g_strsplit(contents, "\n", -1);
+    GString *protocol = g_string_new(NULL);
+    for (gsize i = 0; lines[i] != NULL; i++) {
+      if (*lines[i] && !g_str_has_prefix(lines[i], "DNS = "))
+        g_string_append_printf(protocol, "%s\n", lines[i]);
+    }
+    *length = protocol->len;
+    *output = (guint8 *)g_string_free(protocol, FALSE);
     return result;
   }
   g_autofree char *name = g_path_get_basename(path);

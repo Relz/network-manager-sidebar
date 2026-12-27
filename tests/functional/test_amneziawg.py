@@ -19,6 +19,7 @@ TARGET = "target-awg"
 # Public helper exit statuses from amneziawg/amneziawg.h.
 INVALID_CONFIG = 6
 QUICK_FAILED = 12
+DNS_BACKEND_UNAVAILABLE = 27
 FIREWALL_CLEANUP_FAILED = 33
 
 
@@ -38,8 +39,10 @@ class Tunnels:
         self.before = {}
         self.ready = False
 
-    def seed(self, name, active=False):
+    def seed(self, name, active=False, dns=None):
         data = config()
+        if dns:
+            data += f"DNS = {dns}\n".encode()
         awg_mock.run(self.helper, "import", name, data).check_returncode()
         self.before[name] = data
         if active:
@@ -141,10 +144,15 @@ def saved(awg, name):
     assert not awg.resources(name)
 
 
-@given(parsers.parse('"{name}" is an active sidebar-managed tunnel with a saved profile'))
+@given(
+    parsers.parse('"{name}" is an active sidebar-managed tunnel with a saved profile'),
+    target_fixture="active_resources",
+)
 def managed(awg, name):
     awg.seed(name, True)
-    assert len(awg.resources(name)) == 4
+    resources = awg.resources(name)
+    assert len(resources) == 4
+    return {path: path.read_bytes() for path in resources}
 
 
 @when("the sidebar finishes checking authorization")
@@ -358,6 +366,12 @@ def one_active(awg):
     assert [p.name for p in awg.links.iterdir()] == [PREVIOUS]
 
 
+@given('"target-awg" requires DNS but no supported DNS backend is available')
+def needs_dns(awg):
+    awg.seed(TARGET, dns="192.0.2.53")
+    assert not awg.resources(TARGET)
+
+
 @given('the connect action for "target-awg" is available')
 def target_ready(awg, sidebar):
     awg.refresh(sidebar)
@@ -392,6 +406,27 @@ def states(awg, sidebar):
     sidebar.expect(TARGET, state="active", enabled=True)
     sidebar.expect(PREVIOUS, state="inactive", enabled=True)
     assert len(awg.resources(TARGET)) == 4
+
+
+@then("the sidebar eventually explains that tunnel DNS is unavailable")
+def dns_unavailable(awg, sidebar):
+    awg.release(sidebar, "up", TARGET, DNS_BACKEND_UNAVAILABLE)
+    sidebar.message("Tunnel DNS requires")
+
+
+@then('"previous-awg" remains active with its runtime resources unchanged')
+def previous_preserved(awg, sidebar, active_resources):
+    sidebar.expect(PREVIOUS, state="active", enabled=True)
+    assert "down previous-awg" not in awg.trace()
+    assert {path: path.read_bytes() for path in awg.resources(PREVIOUS)} == active_resources
+
+
+@then('"target-awg" remains inactive without runtime resources')
+def target_untouched(awg, sidebar):
+    sidebar.expect(TARGET, state="inactive", enabled=True)
+    sidebar.no_success(TARGET)
+    assert "up target-awg" not in awg.trace()
+    assert not awg.resources(TARGET)
 
 
 @when('activation fails after "previous-awg" has been disconnected and cleaned up')

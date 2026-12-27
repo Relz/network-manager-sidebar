@@ -11,6 +11,20 @@ permissions:
   contents: read
 
 jobs:
+  nix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Evaluate supported Nix systems
+        run: nix flake check --no-build --all-systems
+      - name: Build the package and check the NixOS module
+        run: nix flake check
+      - name: Realize the development shell
+        run: nix develop --command true
+
   build:
     runs-on: ubuntu-latest
     container:
