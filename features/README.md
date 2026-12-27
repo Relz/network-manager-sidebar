@@ -1,5 +1,7 @@
 # Behavior specifications
 
+Keep scenarios focused on the main sidebar flows and their safety guarantees.
+
 The `@critical` scenarios define the application's acceptance criteria. They
 describe what users can do, how the sidebar reflects network state, and which
 connections and profiles must be preserved.

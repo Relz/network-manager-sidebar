@@ -1,0 +1,11 @@
+644 lib/systemd/user/nm-sidebar.service
+644 share/applications/dev.relz.NmSidebar.desktop
+644 share/dbus-1/system-services/dev.relz.NmSidebar.AmneziaWG.service
+644 share/dbus-1/system.d/dev.relz.NmSidebar.AmneziaWG.conf
+644 share/icons/hicolor/scalable/apps/dev.relz.NmSidebar.svg
+644 share/nm-sidebar/nm-sidebar.css
+644 share/polkit-1/actions/dev.relz.NmSidebar.amneziawg.policy
+755 bin/nm-sidebar
+755 libexec/nm-sidebar/nm-sidebar-awg-helper
+755 libexec/nm-sidebar/nm-sidebar-awg-service
+755 libexec/nm-sidebar/nm-sidebar-gui

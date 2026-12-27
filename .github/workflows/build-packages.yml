@@ -12,106 +12,8 @@ jobs:
   ci:
     uses: ./.github/workflows/ci.yml
 
-  packages:
-    needs: ci
-    runs-on: ubuntu-latest
-    container:
-      image: ubuntu:26.04
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-
-      - name: Resolve version
-        id: version
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-
-      - name: Install native build dependencies
-        run: |
-          apt-get update
-          apt-get install -y \
-            meson \
-            ninja-build \
-            pkg-config \
-            libglib2.0-dev \
-            libjson-glib-dev \
-            libgtk-4-dev \
-            libadwaita-1-dev \
-            libnm-dev \
-            libpolkit-gobject-1-dev \
-            libgraphene-1.0-dev \
-            libgtk4-layer-shell-dev
-
-      - name: Check source version against release tag
-        env:
-          PACKAGE_VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          version=$(meson introspect --projectinfo meson.build | python3 -c 'import json, sys; print(json.load(sys.stdin)["version"])')
-          if [ "$version" != "$PACKAGE_VERSION" ]; then
-            echo "Tag $GITHUB_REF_NAME requires version '$PACKAGE_VERSION' in meson.build; found '$version'." >&2
-            exit 1
-          fi
-
-      - name: Build and stage Meson artifacts
-        run: |
-          meson setup build --prefix=/usr --libdir=lib --buildtype=release -Dsystemd=enabled
-          meson compile -C build
-          DESTDIR="${PWD}/package-root" meson install -C build
-
-      - name: Check release files and permissions
-        run: |
-          find package-root/usr ! -type d -printf '%m %P\n' | LC_ALL=C sort > staged-files
-          diff -u - staged-files <<'EOF'
-          644 lib/systemd/user/nm-sidebar.service
-          644 share/applications/dev.relz.NmSidebar.desktop
-          644 share/dbus-1/system-services/dev.relz.NmSidebar.AmneziaWG.service
-          644 share/dbus-1/system.d/dev.relz.NmSidebar.AmneziaWG.conf
-          644 share/icons/hicolor/scalable/apps/dev.relz.NmSidebar.svg
-          644 share/nm-sidebar/nm-sidebar.css
-          644 share/polkit-1/actions/dev.relz.NmSidebar.amneziawg.policy
-          755 bin/nm-sidebar
-          755 libexec/nm-sidebar/nm-sidebar-awg-helper
-          755 libexec/nm-sidebar/nm-sidebar-awg-service
-          755 libexec/nm-sidebar/nm-sidebar-gui
-          EOF
-
-      - name: Set up Go
-        uses: actions/setup-go@v6
-        with:
-          go-version: stable
-
-      - name: Install nFPM
-        shell: bash
-        run: |
-          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
-          echo "${HOME}/go/bin" >> "${GITHUB_PATH}"
-          "${HOME}/go/bin/nfpm" --version
-
-      - name: Build packages
-        shell: bash
-        env:
-          PACKAGE_VERSION: ${{ steps.version.outputs.version }}
-          PACKAGE_RELEASE: "1"
-          PACKAGE_ARCH: amd64
-          PACKAGE_HOMEPAGE: ${{ github.server_url }}/${{ github.repository }}
-        run: |
-          mkdir -p dist
-          nfpm package --config packaging/nfpm.yaml --packager deb --target dist/
-          nfpm package --config packaging/nfpm.yaml --packager rpm --target dist/
-          nfpm package --config packaging/nfpm.yaml --packager archlinux --target dist/
-          nfpm package --config packaging/nfpm.yaml --packager apk --target dist/
-
-      - name: Upload package artifacts
-        uses: actions/upload-artifact@v6
-        with:
-          name: nm-sidebar-native-packages
-          path: dist/*
-          if-no-files-found: error
-
   release:
-    needs: packages
+    needs: ci
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -119,16 +21,22 @@ jobs:
       - name: Download package artifacts
         uses: actions/download-artifact@v8
         with:
-          name: nm-sidebar-native-packages
+          pattern: nm-sidebar-native-*
+          merge-multiple: true
           path: dist
 
       - name: Attach packages to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.deb
+            dist/*.rpm
+            dist/*.pkg.tar.zst
+            dist/*.apk
 
   aur:
-    needs: packages
+    needs: ci
     runs-on: ubuntu-latest
     env:
       AUR_PACKAGE_NAME: nm-sidebar

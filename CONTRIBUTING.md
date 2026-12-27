@@ -25,9 +25,12 @@ Launch the updated sidebar as usual, or run `nm-sidebar --show`.
 
 ## Running tests
 
-See [Running functional tests](tests/functional/RUNNING.md) for dependencies,
-how to validate the [behavior specifications](features/), and how to run the
-full suite or select scenarios by tag.
+- [Functional tests](tests/functional/RUNNING.md) (default) run the
+  [BDD scenarios](features/) with mock services.
+- [Integration tests](tests/integration/RUNNING.md) exercise AmneziaWG
+  tunnels and DNS in disposable VMs.
+
+CI also runs [package smoke tests](tests/integration/RUNNING.md#native-packages).
 
 ## Issues and pull requests
 

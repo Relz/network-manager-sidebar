@@ -5,6 +5,12 @@
 #include <gio/gio.h>
 #include <gtk4-layer-shell/gtk4-layer-shell.h>
 
+/* The same package can be built with pre-1.3 headers and run with 1.3+.
+ * Only this optional entry point may be absent from the loaded library. */
+extern void gtk_layer_set_respect_close(GtkWindow *window,
+                                        gboolean respect_close)
+    __attribute__((weak));
+
 static GdkMonitor *target_monitor(const char *target_output_name);
 
 char *network_sidebar_layer_shell_unavailable_message(void) {
@@ -37,6 +43,8 @@ static GtkLayerShellKeyboardMode keyboard_mode(void) {
 }
 
 static void set_respect_close_if_supported(GtkWindow *window) {
+  if (gtk_layer_set_respect_close == NULL)
+    return;
   if (gtk_layer_get_major_version() > 1 ||
       (gtk_layer_get_major_version() == 1 &&
        gtk_layer_get_minor_version() >= 3))

@@ -18,12 +18,70 @@ jobs:
       - uses: cachix/install-nix-action@v31
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          enable_kvm: true
+          extra_nix_config: system-features = nixos-test benchmark big-parallel kvm
       - name: Evaluate supported Nix systems
         run: nix flake check --no-build --all-systems
       - name: Build the package and check the NixOS module
         run: nix flake check
       - name: Realize the development shell
         run: nix develop --command true
+      - name: Run system tests in a NixOS VM
+        run: nix-build nix/integration-test.nix --no-out-link
+
+  native:
+    name: Native package (${{ matrix.packager }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - packager: deb
+            smoke: debian
+            vm: ubuntu
+          - packager: rpm
+            smoke: almalinux
+            vm: fedora
+          - packager: archlinux
+            vm: arch
+          - packager: apk
+            smoke: alpine
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and check native package
+        run: |
+          version=
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          docker build -f packaging/Dockerfile --output dist \
+            --build-arg PACKAGER=${{ matrix.packager }} \
+            --build-arg "PACKAGE_VERSION=$version" \
+            --build-arg "PACKAGE_HOMEPAGE=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
+
+      - name: Install and smoke test on ${{ matrix.smoke }}
+        if: matrix.smoke
+        run: |
+          docker build -f tests/integration/Dockerfile --build-context packages=dist \
+            --build-arg DISTRO=${{ matrix.smoke }} --target smoke .
+
+      - name: Install, smoke test and run system tests in a ${{ matrix.vm }} VM
+        if: matrix.vm
+        run: |
+          docker build -f tests/integration/Dockerfile --build-context packages=dist \
+            --build-arg DISTRO=${{ matrix.vm }} --target vm -t nm-sidebar-vm .
+          docker run --rm --network=none --device=/dev/kvm nm-sidebar-vm
+
+      - name: Save the tested release package
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v6
+        with:
+          name: nm-sidebar-native-${{ matrix.packager }}
+          path: dist/*
+          if-no-files-found: error
 
   build:
     runs-on: ubuntu-latest

@@ -8,19 +8,14 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/fs.h>
 #include <poll.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/file.h>
 #include <sys/random.h>
+#include <sys/syscall.h>
 #include <unistd.h>
-
-#ifndef RENAME_EXCHANGE
-#define RENAME_EXCHANGE (1 << 1)
-#endif
-#ifndef RENAME_NOREPLACE
-#define RENAME_NOREPLACE (1 << 0)
-#endif
 
 static const char temp_config_alphabet[] =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
@@ -605,16 +600,18 @@ gboolean
 awg_helper_storage_rename_staging_noreplace(const AwgHelperStorage *storage,
                                             const char *temp_name,
                                             const char *config_name) {
-  return renameat2(storage->staging, temp_name, storage->config, config_name,
-                   RENAME_NOREPLACE) == 0;
+  /* Some Linux libcs lack the renameat2 wrapper. Both operations must remain
+   * atomic even on those systems. */
+  return syscall(SYS_renameat2, storage->staging, temp_name, storage->config,
+                 config_name, RENAME_NOREPLACE) == 0;
 }
 
 gboolean
 awg_helper_storage_exchange_staging_config(const AwgHelperStorage *storage,
                                            const char *temp_name,
                                            const char *config_name) {
-  return renameat2(storage->staging, temp_name, storage->config, config_name,
-                   RENAME_EXCHANGE) == 0;
+  return syscall(SYS_renameat2, storage->staging, temp_name, storage->config,
+                 config_name, RENAME_EXCHANGE) == 0;
 }
 
 gboolean

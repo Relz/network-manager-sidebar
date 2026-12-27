@@ -140,6 +140,11 @@ Add new source files to Git so local flake commands include them. `nix-build` an
 nix flake check --no-build --all-systems  # Evaluate all four platforms
 nix flake check                         # Build package and module checks
 nix develop --command true              # Realize the development shell
+nix-build nix/integration-test.nix --no-out-link  # System integration tests (KVM)
 ```
 
 `nix build` checks VPN plugin discovery, editor selection, CLI behavior, and installed files. Flake checks cover standalone and NixOS resolver settings, module installation, package overrides, and authorization. Other architectures require a compatible builder or emulation.
+
+The [NixOS VM test](../nix/integration-test.nix) installs the module and runs the
+[shared pytest suite](../tests/integration/RUNNING.md) against the guest's system
+bus, userspace tunnels and DNS resolver.

@@ -1,0 +1,18 @@
+[Unit]
+Description=Run nm-sidebar system tests
+ConditionVirtualization=vm
+ConditionKernelCommandLine=systemd.unit=integration.service
+Wants=NetworkManager.service polkit.service systemd-resolved.service
+After=NetworkManager.service polkit.service systemd-resolved.service
+SuccessAction=poweroff
+FailureAction=poweroff
+
+[Service]
+Type=oneshot
+WorkingDirectory=/suite
+StandardOutput=journal+console
+ExecStartPre=modprobe tun
+ExecStartPre=/usr/bin/systemctl is-active NetworkManager.service
+ExecStartPre=/usr/bin/systemctl is-active polkit.service
+ExecStart=/venv/bin/python -B -m pytest -p no:cacheprovider -v . --disposable-vm
+ExecStartPost=/bin/sh -c 'echo passed > /dev/ttyS1'
