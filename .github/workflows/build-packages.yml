@@ -44,10 +44,15 @@ jobs:
             libgraphene-1.0-dev \
             libgtk4-layer-shell-dev
 
-      - name: Sync Meson version from tag
+      - name: Check source version against release tag
         env:
           PACKAGE_VERSION: ${{ steps.version.outputs.version }}
-        run: meson rewrite kwargs set project / version "$PACKAGE_VERSION"
+        run: |
+          version=$(meson introspect --projectinfo meson.build | python3 -c 'import json, sys; print(json.load(sys.stdin)["version"])')
+          if [ "$version" != "$PACKAGE_VERSION" ]; then
+            echo "Tag $GITHUB_REF_NAME requires version '$PACKAGE_VERSION' in meson.build; found '$version'." >&2
+            exit 1
+          fi
 
       - name: Build and stage Meson artifacts
         run: |

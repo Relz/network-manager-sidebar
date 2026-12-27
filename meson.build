@@ -1,7 +1,7 @@
 project(
   'nm-sidebar',
   'c',
-  version: '0.1.0',
+  version: '1.4.0+dev',
   meson_version: '>=1.1',
   license: 'GPL-3.0-or-later',
   license_files: ['LICENSE'],
@@ -24,14 +24,15 @@ json_dep = dependency('json-glib-1.0', version: '>= 1.6')
 threads_dep = dependency('threads')
 src_include = include_directories('src')
 
-source_root = meson.project_source_root()
-installed_css_path = join_paths(get_option('prefix'), get_option('datadir'), 'nm-sidebar', 'nm-sidebar.css')
+installed_css_dir = get_option('prefix') / get_option('datadir') / 'nm-sidebar'
+installed_css_path = installed_css_dir / 'nm-sidebar.css'
+css_lookup_dir = get_option('development-css') ? meson.project_source_root() : installed_css_dir
 installed_gui_path = join_paths(get_option('prefix'), get_option('libexecdir'), 'nm-sidebar', 'nm-sidebar-gui')
 installed_awg_helper_path = join_paths(get_option('prefix'), get_option('libexecdir'), 'nm-sidebar', 'nm-sidebar-awg-helper')
 installed_awg_service_path = join_paths(get_option('prefix'), get_option('libexecdir'), 'nm-sidebar', 'nm-sidebar-awg-service')
 
 native_args = [
-  '-DNETWORK_SIDEBAR_SOURCE_DIR="@0@"'.format(source_root),
+  '-DNETWORK_SIDEBAR_SOURCE_DIR="@0@"'.format(css_lookup_dir),
   '-DNETWORK_SIDEBAR_INSTALLED_CSS_PATH="@0@"'.format(installed_css_path),
   '-DNETWORK_SIDEBAR_INSTALLED_GUI_PATH="@0@"'.format(installed_gui_path),
 ]
@@ -39,6 +40,36 @@ native_args = [
 awg_service_args = [
   '-DNETWORK_SIDEBAR_INSTALLED_AWG_HELPER_PATH="@0@"'.format(installed_awg_helper_path),
 ]
+
+awg_build_configuration = configuration_data()
+awg_build_configuration.set10('AWG_RESOLVCONF_ENABLED', get_option('awg-resolvconf'))
+foreach setting : ['awg-quick-path', 'awg-resolvconf-path']
+  value = get_option(setting)
+  if value != '' and not value.startswith('/')
+    error('@0@ must be an absolute path'.format(setting))
+  endif
+  awg_build_configuration.set_quoted(setting.to_upper().replace('-', '_'), value)
+endforeach
+foreach setting : ['awg-tool-path', 'awg-subprocess-path']
+  value = get_option(setting)
+  foreach directory : value.split(':')
+    if not directory.startswith('/')
+      error('@0@ must contain only absolute, nonempty directories'.format(setting))
+    endif
+  endforeach
+  awg_build_configuration.set_quoted(setting.to_upper().replace('-', '_'), value)
+endforeach
+awg_store_paths = []
+foreach path : get_option('awg-store-paths')
+  path = path.replace('@prefix@', get_option('prefix'))
+  if not path.startswith('/nix/store/') or path.split('/').length() != 4 or path.endswith('/') or path.contains(':')
+    error('awg-store-paths must contain Nix store output roots')
+  endif
+  awg_store_paths += path
+endforeach
+awg_build_configuration.set_quoted('AWG_STORE_PATHS', ':'.join(awg_store_paths))
+configure_file(output: 'amneziawg_build_config.h', configuration: awg_build_configuration)
+awg_include = [src_include, include_directories('.')]
 
 amneziawg_sources = [
   'src/amneziawg/amneziawg.c',
@@ -173,12 +204,13 @@ awg_helper = executable(
     'src/helper/amneziawg_helper_storage.c',
     'src/helper/amneziawg_dns.c',
     'src/helper/amneziawg_firewall.c',
+    'src/helper/amneziawg_executable.c',
     'src/helper/amneziawg_tool.c',
     'src/helper/amneziawg_subprocess.c',
     'src/amneziawg/link_identity.c',
   ] + awg_operation_sources,
   dependencies: [glib_dep, gio_dep, threads_dep, json_dep],
-  include_directories: src_include,
+  include_directories: awg_include,
   install: true,
   install_dir: join_paths(get_option('libexecdir'), 'nm-sidebar'),
 )
@@ -191,13 +223,14 @@ executable(
   [
     'src/helper/amneziawg_service.c',
     'src/helper/amneziawg_helper_runner.c',
+    'src/helper/amneziawg_executable.c',
     'src/helper/amneziawg_policy.c',
     'src/helper/amneziawg_supervisor.c',
     'src/amneziawg/profile_report.c',
   ] + amneziawg_sources,
   dependencies: [glib_dep, gio_dep, polkit_dep],
   c_args: awg_service_args,
-  include_directories: src_include,
+  include_directories: awg_include,
   install: true,
   install_dir: join_paths(get_option('libexecdir'), 'nm-sidebar'),
 )
@@ -214,6 +247,11 @@ install_data(
 
 awg_service_configuration = configuration_data()
 awg_service_configuration.set('AWG_SERVICE_PATH', installed_awg_service_path)
+awg_systemd_service = get_option('awg-systemd-service')
+if awg_systemd_service.contains('\n') or awg_systemd_service.contains('\r')
+  error('awg-systemd-service must be a single line')
+endif
+awg_service_configuration.set('AWG_SYSTEMD_SERVICE', awg_systemd_service == '' ? '' : 'SystemdService=' + awg_systemd_service)
 awg_dbus_service = configure_file(
   input: 'data/dev.relz.NmSidebar.AmneziaWG.service.in',
   output: 'dev.relz.NmSidebar.AmneziaWG.service',

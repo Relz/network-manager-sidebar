@@ -108,10 +108,6 @@ static void notify_authorization(NetworkSidebarAwgBackend *backend,
 
   if (!backend_is_running(backend))
     return;
-  if (authorized && backend->authorization_retry_source != 0) {
-    g_source_remove(backend->authorization_retry_source);
-    backend->authorization_retry_source = 0;
-  }
   callback = backend->callbacks.authorization_changed;
   user_data = backend->user_data;
   if (callback == NULL)
@@ -123,7 +119,7 @@ static void notify_authorization(NetworkSidebarAwgBackend *backend,
 }
 
 static void finish_authorization_check(NetworkSidebarAwgBackend *backend,
-                                       gboolean authorized) {
+                                       gboolean authorized, gboolean retry) {
   backend->authorization_check_pending = FALSE;
   if (!backend_is_running(backend)) {
     backend->authorization_recheck = FALSE;
@@ -136,7 +132,28 @@ static void finish_authorization_check(NetworkSidebarAwgBackend *backend,
       start_authorization_check(backend);
   } else {
     notify_authorization(backend, authorized);
+    if (retry)
+      schedule_authorization_retry(backend);
   }
+}
+
+static void authorization_actions_cb(GObject *source, GAsyncResult *result,
+                                     gpointer user_data) {
+  g_autoptr(NetworkSidebarAwgBackend) backend = user_data;
+  g_autoptr(GError) error = NULL;
+  GList *actions = polkit_authority_enumerate_actions_finish(
+      POLKIT_AUTHORITY(source), result, &error);
+  gboolean registered = FALSE;
+
+  for (GList *item = actions; item != NULL; item = item->next) {
+    if (g_strcmp0(polkit_action_description_get_action_id(item->data),
+                  NETWORK_SIDEBAR_AMNEZIAWG_ACTION_ID) == 0) {
+      registered = TRUE;
+      break;
+    }
+  }
+  g_list_free_full(actions, g_object_unref);
+  finish_authorization_check(backend, FALSE, registered || error != NULL);
 }
 
 static void authorization_check_cb(GObject *source, GAsyncResult *result,
@@ -148,17 +165,20 @@ static void authorization_check_cb(GObject *source, GAsyncResult *result,
 
   authorization = polkit_authority_check_authorization_finish(
       POLKIT_AUTHORITY(source), result, &error);
+  /* Missing optional actions share the generic failure code. Confirm absence
+   * before waiting for a policy change instead of retrying on a timer. */
+  if (g_error_matches(error, POLKIT_ERROR, POLKIT_ERROR_FAILED) &&
+      backend_is_running(backend) && !backend->authorization_recheck) {
+    polkit_authority_enumerate_actions(backend->authority,
+                                       backend->lifecycle_cancellable,
+                                       authorization_actions_cb, backend);
+    return;
+  }
   authorized = authorization != NULL &&
                polkit_authorization_result_get_is_authorized(authorization) &&
                polkit_authorization_result_get_temporary_authorization_id(
                    authorization) == NULL;
-  if (backend_is_running(backend)) {
-    finish_authorization_check(backend, authorized);
-    if (error != NULL)
-      schedule_authorization_retry(backend);
-  } else {
-    backend->authorization_check_pending = FALSE;
-  }
+  finish_authorization_check(backend, authorized, error != NULL);
   network_sidebar_awg_backend_unref(backend);
 }
 
@@ -168,6 +188,7 @@ static void start_authorization_check(NetworkSidebarAwgBackend *backend) {
   if (!backend_is_running(backend) || backend->authority == NULL ||
       backend->authorization_check_pending)
     return;
+  g_clear_handle_id(&backend->authorization_retry_source, g_source_remove);
   backend->authorization_check_pending = TRUE;
   subject = polkit_unix_process_new_for_owner(getpid(), 0, getuid());
   polkit_authority_check_authorization(
