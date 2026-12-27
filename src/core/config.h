@@ -2,7 +2,7 @@
 #define NETWORK_SIDEBAR_CONFIG_H
 
 #define NETWORK_SIDEBAR_APP_ID "dev.relz.NmSidebar"
-#define NETWORK_SIDEBAR_APP_NAME "Network Manager Sidebar"
+#define NETWORK_SIDEBAR_APP_NAME "NetworkManager Sidebar"
 #define NETWORK_SIDEBAR_AMNEZIAWG_ACTION_ID                                    \
   NETWORK_SIDEBAR_APP_ID ".manage-amneziawg"
 #define NETWORK_SIDEBAR_SOCKET_NAME "nm-sidebar.sock"

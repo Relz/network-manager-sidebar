@@ -3,7 +3,7 @@
   "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
   "https://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
-  <vendor>Network Manager Sidebar</vendor>
+  <vendor>NetworkManager Sidebar</vendor>
   <vendor_url>https://github.com/Relz/network-manager-sidebar</vendor_url>
 
   <action id="dev.relz.NmSidebar.manage-amneziawg">

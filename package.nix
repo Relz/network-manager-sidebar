@@ -171,7 +171,7 @@ stdenv.mkDerivation {
     mkdir -p "$integration/lib/systemd/system"
     cat > "$integration/lib/systemd/system/nm-sidebar-amneziawg.service" <<EOF
     [Unit]
-    Description=Network Manager Sidebar AmneziaWG service
+    Description=NetworkManager Sidebar AmneziaWG service
     Requires=dbus.service
     After=dbus.service polkit.service
 

@@ -1,5 +1,5 @@
 {
-  description = "Network Manager Sidebar: native GTK4/libadwaita sidebar for Wayland";
+  description = "NetworkManager Sidebar: native GTK4/libadwaita sidebar for Wayland";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -36,7 +36,7 @@
         default = {
           type = "app";
           program = "${self.packages.${system}.default}/bin/nm-sidebar";
-          meta.description = "Launch or control the Network Manager Sidebar";
+          meta.description = "Launch or control NetworkManager Sidebar";
         };
       });
       devShells = forAllSystems (system: {

@@ -14,7 +14,7 @@ let
 in
 {
   options.programs.nm-sidebar = {
-    enable = lib.mkEnableOption "Network Manager Sidebar";
+    enable = lib.mkEnableOption "NetworkManager Sidebar";
     package = lib.mkOption {
       type = lib.types.package;
       default = packageSet.callPackage ../package.nix { };
